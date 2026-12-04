@@ -74,22 +74,24 @@ async function deleteVariation(productId: number, varId: number): Promise<void> 
 
 // ── CategoryForm ──────────────────────────────────────────────────────────────
 type SimplePrinter = { id: number; name: string };
-function CategoryForm({ initial, printers, onSave, onClose }: {
+function CategoryForm({ initial, printers, onSave, onClose, saving, error }: {
   initial?: Category;
   printers: SimplePrinter[];
   onSave: (data: { name: string; color: string; sortOrder: number; printerId: number | null }) => void;
   onClose: () => void;
+  saving: boolean;
+  error: string | null;
 }) {
   const [name, setName] = useState(initial?.name ?? "");
   const [color, setColor] = useState(initial?.color ?? "#f59e0b");
   const [sortOrder, setSortOrder] = useState(initial?.sortOrder ?? 0);
-  const [printerId, setPrinterId] = useState<number | null>((initial as Category & { printerId?: number | null })?.printerId ?? null);
+  const [printerId, setPrinterId] = useState<number | null>(initial?.printerId ?? null);
 
   return (
     <div className="space-y-4">
       <div>
         <Label>Nome</Label>
-        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Es. Birre" className="mt-1" />
+        <Input aria-label="Nome categoria" value={name} onChange={(e) => setName(e.target.value)} placeholder="Es. Birre" className="mt-1" />
       </div>
       <div>
         <Label>Colore</Label>
@@ -105,6 +107,7 @@ function CategoryForm({ initial, printers, onSave, onClose }: {
       <div>
         <Label>Stampante comanda</Label>
         <select
+          aria-label="Stampante comanda"
           value={printerId ?? ""}
           onChange={e => setPrinterId(e.target.value ? Number(e.target.value) : null)}
           className="mt-1 w-full h-9 px-3 rounded-md border border-slate-200 text-sm bg-white"
@@ -119,9 +122,10 @@ function CategoryForm({ initial, printers, onSave, onClose }: {
         </p>
       </div>
       <DialogFooter>
-        <Button variant="outline" onClick={onClose}>Annulla</Button>
-        <Button onClick={() => onSave({ name, color, sortOrder, printerId })} disabled={!name}>Salva</Button>
+        <Button variant="outline" onClick={onClose} disabled={saving}>Annulla</Button>
+        <Button onClick={() => onSave({ name, color, sortOrder, printerId })} disabled={!name || saving}>{saving ? "Salvataggio…" : "Salva"}</Button>
       </DialogFooter>
+      {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
     </div>
   );
 }
@@ -657,6 +661,7 @@ export default function MenuPage() {
   const [filterCatId, setFilterCatId] = useState<number | null>(null);
   const [togglingId, setTogglingId] = useState<number | null>(null);
   const [varSearch, setVarSearch] = useState("");
+  const [catSaveError, setCatSaveError] = useState<string | null>(null);
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -673,13 +678,20 @@ export default function MenuPage() {
   const deleteProd = useDeleteProduct();
 
   const handleSaveCategory = (data: { name: string; color: string; sortOrder: number; printerId: number | null }) => {
+    if (createCat.isPending || updateCat.isPending) return;
+    setCatSaveError(null);
     const opts = {
       onSuccess: () => {
         toast({ title: "Categoria salvata" });
         queryClient.invalidateQueries({ queryKey: getListCategoriesQueryKey() });
         setCatDialog({ open: false });
       },
-      onError: () => toast({ title: "Errore", variant: "destructive" as const }),
+      onError: (error: unknown) => {
+        const apiError = error as { data?: { error?: string }; message?: string };
+        const message = apiError.data?.error || apiError.message || "Categoria non salvata. Riprova.";
+        setCatSaveError(message);
+        toast({ title: "Categoria non salvata", description: message, variant: "destructive" as const });
+      },
     };
     if (catDialog.item) {
       updateCat.mutate({ id: catDialog.item.id, data }, opts);
@@ -844,14 +856,14 @@ export default function MenuPage() {
 
         <TabsContent value="categories" className="flex-1 overflow-hidden m-0 flex flex-col">
           <div className="px-4 sm:px-6 pt-4 pb-2 flex justify-end shrink-0">
-            <Button size="sm" className="gap-1" onClick={() => setCatDialog({ open: true })}>
+            <Button size="sm" className="gap-1" onClick={() => { setCatSaveError(null); setCatDialog({ open: true }); }}>
               <Plus className="h-4 w-4" /> Aggiungi
             </Button>
           </div>
           <ScrollArea className="flex-1">
             <div className="px-4 sm:px-6 pb-6 space-y-2">
               {categories.map((c) => {
-                const printerId = (c as unknown as { printerId?: number | null }).printerId;
+                const printerId = c.printerId;
                 const assignedPrinter = printerId ? printers.find(p => p.id === printerId) : null;
                 return (
                 <div key={c.id} className="flex items-center gap-3 p-3 rounded-lg bg-card border border-border">
@@ -870,7 +882,7 @@ export default function MenuPage() {
                     </div>
                   </div>
                   <div className="flex gap-1 shrink-0">
-                    <button onClick={() => setCatDialog({ open: true, item: c })} className="h-8 w-8 flex items-center justify-center rounded hover:bg-accent transition-colors text-muted-foreground hover:text-foreground">
+                    <button aria-label={`Modifica categoria ${c.name}`} onClick={() => { setCatSaveError(null); setCatDialog({ open: true, item: c }); }} className="h-8 w-8 flex items-center justify-center rounded hover:bg-accent transition-colors text-muted-foreground hover:text-foreground">
                       <Pencil className="h-4 w-4" />
                     </button>
                     <button onClick={() => handleDeleteCat(c.id)} className="h-8 w-8 flex items-center justify-center rounded hover:bg-destructive/10 transition-colors text-muted-foreground hover:text-destructive">
@@ -926,7 +938,8 @@ export default function MenuPage() {
           <DialogHeader>
             <DialogTitle>{catDialog.item ? "Modifica Categoria" : "Nuova Categoria"}</DialogTitle>
           </DialogHeader>
-          <CategoryForm initial={catDialog.item} printers={printers} onSave={handleSaveCategory} onClose={() => setCatDialog({ open: false })} />
+          <CategoryForm initial={catDialog.item} printers={printers} onSave={handleSaveCategory} onClose={() => setCatDialog({ open: false })}
+            saving={createCat.isPending || updateCat.isPending} error={catSaveError} />
         </DialogContent>
       </Dialog>
 

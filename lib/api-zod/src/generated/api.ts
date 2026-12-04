@@ -17,12 +17,14 @@ export const HealthCheckResponse = zod.object({
 /**
  * @summary List all categories
  */
+
 export const ListCategoriesResponseItem = zod.object({
   id: zod.number(),
   name: zod.string(),
   color: zod.string(),
   icon: zod.string().nullish(),
   sortOrder: zod.number(),
+  printerId: zod.number().min(1).nullish(),
   createdAt: zod.string(),
 });
 export const ListCategoriesResponse = zod.array(ListCategoriesResponseItem);
@@ -30,11 +32,13 @@ export const ListCategoriesResponse = zod.array(ListCategoriesResponseItem);
 /**
  * @summary Create a category
  */
+
 export const CreateCategoryBody = zod.object({
   name: zod.string(),
   color: zod.string(),
   icon: zod.string().nullish(),
   sortOrder: zod.number(),
+  printerId: zod.number().min(1).nullish(),
 });
 
 /**
@@ -50,6 +54,7 @@ export const GetCategoryResponse = zod.object({
   color: zod.string(),
   icon: zod.string().nullish(),
   sortOrder: zod.number(),
+  printerId: zod.number().min(1).nullish(),
   createdAt: zod.string(),
 });
 
@@ -65,6 +70,7 @@ export const UpdateCategoryBody = zod.object({
   color: zod.string(),
   icon: zod.string().nullish(),
   sortOrder: zod.number(),
+  printerId: zod.number().min(1).nullish(),
 });
 
 export const UpdateCategoryResponse = zod.object({
@@ -73,6 +79,7 @@ export const UpdateCategoryResponse = zod.object({
   color: zod.string(),
   icon: zod.string().nullish(),
   sortOrder: zod.number(),
+  printerId: zod.number().min(1).nullish(),
   createdAt: zod.string(),
 });
 

@@ -66,6 +66,7 @@ try {
   const tables = Array.from({ length: 14 }, (_, i) => ({ id: i + 1, number: i + 1, name: `Tavolo ${i + 1}`, seats: 4, status: i === 0 ? "occupied" : "free", activeOrderId: i === 0 ? 101 : null, activeOrderTotal: i === 0 ? "26.00" : null, roomId: i > 8 ? 2 : 1, roomName: i > 8 ? "Dehor" : "Sala", elementType: "table", posX: i % 5, posY: Math.floor(i / 5), shape: "square" }));
   const rooms = [{ id: 2, name: "Dehor", sortOrder: 1 }, { id: 3, name: "Privata", sortOrder: 2 }, { id: 1, name: "Sala", sortOrder: 0 }];
   const categories = [{ id: 1, name: "Birre", color: "#a16207" }, { id: 2, name: "Cucina", color: "#166534" }];
+  let categorySaveFails = false;
   const products = [{ id: 1, name: "Birra artigianale", price: "6.00", categoryId: 1, available: true }, { id: 2, name: "Burger della casa", price: "14.00", categoryId: 2, available: true }];
   const order = { id: 101, tableId: 1, tableName: "Tavolo 1", status: "open", total: "26.00", covers: 2, paidRomana: "0.00", payments: [], createdAt, updatedAt: createdAt, items: [
     { id: 11, productId: 1, productName: "Birra artigianale", productPrice: "6.00", quantity: 2, unitPrice: "6.00", subtotal: "12.00", status: "draft", phase: 0, modifiers: "[]", createdAt },
@@ -160,6 +161,16 @@ try {
       else if (path === "/api/tables") body = [...tables].sort((a, b) => (a.sortOrder ?? a.number) - (b.sortOrder ?? b.number));
       else if (path === "/api/rooms") body = [...rooms].sort((a, b) => a.sortOrder - b.sortOrder);
       else if (path === "/api/dashboard/tables-status") body = tables;
+      else if (process.env.POS_CATEGORY_PRINTER_CHECK === "1" && path === "/api/printers") body = [{ id: 3, name: "Cucina test" }, { id: 8, name: "Bar test" }];
+      else if (process.env.POS_CATEGORY_PRINTER_CHECK === "1" && path === "/api/categories" && request.method === "POST") {
+        const input = JSON.parse(request.postData);
+        body = { id: categories.length + 1, createdAt: new Date().toISOString(), ...input };
+        categories.push(body);
+      }
+      else if (process.env.POS_CATEGORY_PRINTER_CHECK === "1" && /^\/api\/categories\/\d+$/.test(path) && request.method === "PATCH") {
+        if (categorySaveFails) { responseCode = 503; body = { error: "Salvataggio categoria non riuscito" }; }
+        else { const row = categories.find(c => c.id === Number(path.split("/").pop())); Object.assign(row, JSON.parse(request.postData)); body = row; }
+      }
       else if (path === "/api/categories") body = categories;
       else if (path === "/api/products") body = products;
       else if (path === "/api/dashboard/summary") body = { todayRevenue: "126.00", todayOrders: 6, openOrders: 1, occupiedTables: 1, totalTables: 14, avgOrderValue: "21.00", yesterdayRevenue: "120.00", yesterdayOrders: 6, lastWeekRevenue: "118.00", lastWeekOrders: 5 };
@@ -1230,6 +1241,51 @@ try {
     console.log("PASS real new-customer form: VIES address, explicit SDI, canonical POST, full-page reload and backoffice reopen; APIs mocked, no fiscal writes");
   }
   assert.deepEqual(errors, [], "Browser errors");
+  if (process.env.POS_CATEGORY_PRINTER_CHECK === "1") {
+    const openCategories = async () => {
+      await send("Page.navigate", { url: new URL("/backoffice/menu", origin).href });
+      await wait(`!![...document.querySelectorAll('[role="tab"]')].find(b=>b.textContent==="Categorie")`);
+      await evaluate(`(() => { const t=[...document.querySelectorAll('[role="tab"]')].find(b=>b.textContent==="Categorie"); t.dispatchEvent(new MouseEvent("mousedown",{bubbles:true,button:0})); })()`);
+      await wait(`!!document.querySelector('[aria-label="Modifica categoria Birre"]')`);
+    };
+    const choosePrinter = async value => {
+      await evaluate(`(() => { const s=document.querySelector('select[aria-label="Stampante comanda"]'); s.value=${JSON.stringify(value)}; s.dispatchEvent(new Event("change",{bubbles:true})); })()`);
+    };
+    await openCategories();
+    await button("Aggiungi", '[role="tabpanel"][data-state="active"]');
+    await wait(`!!document.querySelector('input[aria-label="Nome categoria"]')`);
+    await evaluate(`document.querySelector('input[aria-label="Nome categoria"]').focus()`);
+    await send("Input.insertText", { text: "Categoria test stampante" });
+    await choosePrinter("3");
+    await button("Salva", '[role="dialog"]');
+    await wait(`!document.querySelector('[role="dialog"]')`);
+    assert.equal(categories.at(-1).printerId, 3, "Create submits selected printer");
+    await openCategories();
+    await click('[aria-label="Modifica categoria Categoria test stampante"]');
+    await wait(`document.querySelector('select[aria-label="Stampante comanda"]')?.value==="3"`);
+    await choosePrinter("8");
+    categorySaveFails = true;
+    await button("Salva", '[role="dialog"]');
+    await wait(`document.querySelector('[role="dialog"] [role="alert"]')?.textContent.includes("non riuscito")`);
+    assert.equal(categories.at(-1).printerId, 3, "Failed save leaves original association intact");
+    assert.equal(await evaluate(`document.querySelector('select[aria-label="Stampante comanda"]').value`), "8", "Failed save preserves the user's selection");
+    categorySaveFails = false;
+    await button("Salva", '[role="dialog"]');
+    await wait(`!document.querySelector('[role="dialog"]')`);
+    await openCategories();
+    await click('[aria-label="Modifica categoria Categoria test stampante"]');
+    await wait(`document.querySelector('select[aria-label="Stampante comanda"]')?.value==="8"`);
+    const shot = await send("Page.captureScreenshot", { format: "jpeg", quality: 80 });
+    await writeFile("generated-artifacts/pos-smart/category-printer-saved.jpg", Buffer.from(shot.data, "base64"));
+    await choosePrinter("");
+    await button("Salva", '[role="dialog"]');
+    await wait(`!document.querySelector('[role="dialog"]')`);
+    await openCategories();
+    await click('[aria-label="Modifica categoria Categoria test stampante"]');
+    await wait(`document.querySelector('select[aria-label="Stampante comanda"]')?.value===""`);
+    assert.equal(categories.at(-1).printerId, null, "Explicit removal persists after full-page navigation");
+    console.log("PASS category printer UI: create, reload/reopen, error with preserved choice, reassignment and removal; mocked APIs only, no printing");
+  }
   if (process.env.POS_ACCOUNTING_CHECK === "1") {
     const before = writes.length;
     for (const width of [1366, 1024]) {

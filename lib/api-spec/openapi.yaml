@@ -1042,6 +1042,9 @@ components:
           type: ["string", "null"]
         sortOrder:
           type: integer
+        printerId:
+          type: ["integer", "null"]
+          minimum: 1
         createdAt:
           type: string
       required:
@@ -1062,6 +1065,9 @@ components:
           type: ["string", "null"]
         sortOrder:
           type: integer
+        printerId:
+          type: ["integer", "null"]
+          minimum: 1
       required:
         - name
         - color

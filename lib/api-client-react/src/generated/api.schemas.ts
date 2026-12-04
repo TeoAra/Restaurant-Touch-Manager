@@ -192,6 +192,11 @@ export interface Category {
   /** @nullable */
   icon?: string | null;
   sortOrder: number;
+  /**
+   * @minimum 1
+   * @nullable
+   */
+  printerId?: number | null;
   createdAt: string;
 }
 
@@ -201,6 +206,11 @@ export interface CreateCategoryBody {
   /** @nullable */
   icon?: string | null;
   sortOrder: number;
+  /**
+   * @minimum 1
+   * @nullable
+   */
+  printerId?: number | null;
 }
 
 export interface Product {
