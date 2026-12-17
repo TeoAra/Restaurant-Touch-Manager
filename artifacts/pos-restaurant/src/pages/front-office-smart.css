@@ -491,54 +491,69 @@
   .pos-control-panel .pos-dock-keys { grid-auto-rows: 36px; }
   .pos-control-panel .pos-dock-modes { grid-auto-rows: 36px; }
 }
-.pos-mobile-keypad-bar { display: none; }
-
 @media (max-width: 760px) {
   .pos-smart-live {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 76px minmax(0, 1fr) auto calc(54px + env(safe-area-inset-bottom));
+    grid-template-rows: 74px minmax(0, 1fr) auto calc(52px + env(safe-area-inset-bottom));
     grid-template-areas: "header" "main" "control" "nav";
   }
   .pos-smart-header { padding: 4px 10px; gap: 0 8px; }
-  .pos-smart-brand { font-size: 16px; }
+  .pos-smart-brand { font-size: 15px; }
   .pos-sale-modes { margin-top: 3px; }
   .pos-sale-modes button { padding: 4px 5px; font-size: 11px; }
+
+  /* Mobile = palmare da sala: niente pagamenti / incasso / tastierino / operazioni cassa */
+  .pos-mobile-nav > .pos-mobile-checkout { display: none !important; }
+  .pos-work-tabs [data-testid="tab-tot"],
+  .pos-work-tabs [data-testid="tab-clnt"] { display: none !important; }
   .pos-mobile-nav > button { gap: 2px; padding: 4px 3px; font-size: 10px; }
-  .pos-mobile-nav > .pos-mobile-checkout { margin: 4px 6px 4px 2px; padding: 4px 3px; }
-  .pos-mobile-checkout strong { font-size: 13px; }
-  .pos-smart-live .pos-order-panel > div:first-child { min-height: 42px; padding-top: 4px; padding-bottom: 4px; }
-  .pos-smart-live .pos-order-panel .pos-order-lines { padding: 4px 8px; }
-  .pos-smart-live .pos-order-panel .pos-order-lines > div { gap: 4px; }
-  .pos-smart-live .pos-order-panel .pos-order-lines button,
-  .pos-smart-live .pos-order-panel .pos-order-lines [data-testid^="order-item-"] {
-    padding-top: 6px; padding-bottom: 6px;
+
+  /* Intestazione ordine, totale, fasi e coperto compatti per mostrare molti più prodotti */
+  .pos-smart-live .pos-order-panel > div:first-child { min-height: 38px; padding: 4px 8px; }
+  .pos-smart-live .pos-order-panel .pos-order-summary { padding: 4px 8px 3px; }
+  .pos-smart-live .pos-order-panel .pos-order-summary > div { padding: 5px 10px; border-radius: 10px; }
+  .pos-smart-live .pos-order-panel .pos-order-summary .text-lg { font-size: 15px; line-height: 1.2; }
+  .pos-smart-live .pos-order-panel .pos-phase-selector { padding: 0 8px 3px; gap: 4px; }
+  .pos-smart-live .pos-order-panel .pos-phase-selector button { height: 28px; min-height: 28px; font-size: 11px; padding: 0 8px; border-radius: 8px; }
+  .pos-smart-live .pos-order-panel [data-testid="row-covers"] {
+    min-height: 34px; padding: 4px 10px; margin: 0 8px 4px; gap: 8px; border-radius: 10px; border-width: 1px;
   }
+  .pos-smart-live .pos-order-panel [data-testid="row-covers"] svg { width: 15px; height: 15px; }
+  .pos-smart-live .pos-order-panel [data-testid="row-covers"] .text-sm { font-size: 12px; line-height: 1.1; }
+  .pos-smart-live .pos-order-panel [data-testid="row-covers"] .text-xs { font-size: 10px; line-height: 1.1; }
+  .pos-smart-live .pos-order-panel [data-testid="row-covers"] .text-base { font-size: 13px; }
+
+  /* Righe prodotto compatte e ben leggibili */
+  .pos-smart-live .pos-order-panel .pos-order-lines > div { padding: 2px 8px 6px; gap: 4px; }
+  .pos-smart-live .pos-order-panel .pos-order-item { padding: 5px 8px; border-radius: 9px; }
+  .pos-smart-live .pos-order-panel .pos-order-item .pos-item-name { font-size: 13px; }
+  .pos-smart-live .pos-order-panel .pos-order-item .pos-item-subtotal { font-size: 13px; }
+  .pos-smart-live .pos-order-panel .pos-order-item .pos-item-unit { font-size: 11px; }
+  .pos-smart-live .pos-order-panel .pos-order-item [data-testid^="edit-order-item-"],
+  .pos-smart-live .pos-order-panel .pos-order-item [data-testid^="qty-minus-"],
+  .pos-smart-live .pos-order-panel .pos-order-item [data-testid^="qty-plus-"] {
+    width: 30px; height: 30px; border-radius: 7px;
+  }
+  .pos-smart-live .pos-order-panel .pos-order-item [data-testid^="edit-order-item-"] svg,
+  .pos-smart-live .pos-order-panel .pos-order-item [data-testid^="qty-minus-"] svg,
+  .pos-smart-live .pos-order-panel .pos-order-item [data-testid^="qty-plus-"] svg {
+    width: 13px; height: 13px;
+  }
+  .pos-smart-live .pos-order-panel .pos-order-item [data-testid^="text-qty-"] {
+    width: 22px; font-size: 13px;
+  }
+  .pos-smart-live .pos-order-panel .pos-order-item .pos-item-time {
+    font-size: 10px; margin-top: 1px;
+  }
+
+  /* Barra bassa del conto su mobile: solo Invia in cucina */
   .pos-view-menu .pos-control-panel { display: none !important; }
-  .pos-view-menu.pos-smart-live { grid-template-rows: 76px minmax(0, 1fr) 0 calc(54px + env(safe-area-inset-bottom)); }
-  .pos-control-panel { border-left: 0; border-top: 1px solid var(--pos-line); max-height: 52dvh; }
-  .pos-control-panel > .pos-keypad-dock { padding: 5px 8px 0; gap: 5px; overflow-y: auto; }
-  .pos-mobile-keypad-bar {
-    display: flex; align-items: center; gap: 6px; width: 100%;
-  }
-  .pos-mobile-kp-btn {
-    flex: 1; height: 32px; border-radius: 8px; border: 1px solid var(--pos-line);
-    background: var(--pos-surface); color: var(--pos-ink);
-    font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-  }
-  .pos-mobile-kp-btn.is-active {
-    background: #1e293b; color: #fff; border-color: #1e293b;
-  }
-  .pos-mobile-kp-close {
-    height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid #fecaca;
-    background: #fef2f2; color: #b91c1c;
-    font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 3px;
-  }
-  .pos-dock-pad-mobile-hidden { display: none !important; }
-  .pos-smart-live .pos-control-panel .pos-dock-ops button { height: 34px; font-size: 11px; padding: 0 10px; }
-  .pos-control-panel .pos-order-actions { grid-template-columns: 1fr; padding: 5px 8px 6px; }
-  .pos-control-panel .pos-order-actions > button { min-height: 36px; padding: 7px 10px; font-size: 12px; }
+  .pos-view-menu.pos-smart-live { grid-template-rows: 74px minmax(0, 1fr) 0 calc(52px + env(safe-area-inset-bottom)); }
+  .pos-control-panel { border-left: 0; border-top: 1px solid var(--pos-line); max-height: none; }
+  .pos-control-panel > .pos-keypad-dock { display: none !important; }
+  .pos-control-panel .pos-order-actions { grid-template-columns: 1fr; padding: 6px 8px; }
+  .pos-control-panel .pos-order-actions > button { min-height: 40px; padding: 8px 12px; font-size: 13px; }
   .pos-control-panel .pos-order-actions [data-testid="button-open-checkout"] { display: none; }
-  .pos-control-panel .pos-dock-ops { flex: 0 0 auto; }
 }
 
 /* 761-1023: two columns, controls stacked under the bill in the right column. */

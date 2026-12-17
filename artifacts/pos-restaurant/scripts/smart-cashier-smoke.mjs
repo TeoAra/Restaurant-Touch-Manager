@@ -449,35 +449,32 @@ try {
     const layout = await evaluate(`(() => { const rect = s => { const r = document.querySelector(s).getBoundingClientRect(); return {x:r.x, y:r.y, width:r.width, height:r.height, right:r.right, bottom:r.bottom}; }; return {body:document.documentElement.scrollWidth, menu:rect(".pos-menu-panel"), order:rect(".pos-order-panel"), actions:rect(".pos-order-actions")}; })()`);
     assert(layout.body <= width, `Horizontal page overflow at ${width}`);
     if (width <= 760) {
-      // On mobile the numpad stays hidden by default so products have room,
-      // and opens only when editing quantity or price.
-      assert(await evaluate(`document.querySelector(".pos-dock-pad").getBoundingClientRect().height === 0`), `Mobile numpad must be hidden by default at ${width}×${height}`);
-      await click('[data-testid="mobile-open-qty"]');
-      await wait(`document.querySelector(".pos-dock-pad").getBoundingClientRect().height > 0`);
+      // Mobile acts as a waiter order pad: no numpad, no payment/checkout controls,
+      // only "Invia in cucina", with generous space for order items.
+      assert(await evaluate(`document.querySelector('[data-testid="persistent-keypad"]').getBoundingClientRect().height === 0`), `Mobile must hide numpad and cashier ops at ${width}×${height}`);
+      assert(await evaluate(`document.querySelector('[data-testid="button-open-checkout-mobile"]').getBoundingClientRect().height === 0`), `Mobile must hide checkout button at ${width}×${height}`);
+      assert(await evaluate(`(() => { const r = document.querySelector(".pos-send-button").getBoundingClientRect(); return r.height >= 36 && r.bottom <= innerHeight; })()`), `Mobile must show Send to kitchen button at ${width}×${height}`);
+    } else {
+      assert(await evaluate(`(() => {
+        const dock=document.querySelector('[data-testid="persistent-keypad"]');
+        const r=dock.getBoundingClientRect();
+        const primary=[...dock.querySelectorAll('[data-testid^="persistent-key-"], [data-testid="persistent-apply-qty"], [data-testid="persistent-apply-price"]')];
+        return r.width>0 && r.height>0 && r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight && primary.length===14 &&
+          primary.every(button=>{
+            const k=button.getBoundingClientRect();
+            return k.width>=28 && k.height>=28 && k.top>=r.top && k.bottom<=r.bottom;
+          });
+      })()`), `Persistent keypad and its primary functions must fit at ${width}×${height}`);
+      assert(await evaluate(`(() => {
+        const ops=document.querySelector(".pos-dock-ops");
+        for(const b of ops.querySelectorAll("button")) {
+          b.scrollIntoView({block:"nearest",inline:"nearest"});
+          const r=b.getBoundingClientRect(), p=ops.getBoundingClientRect();
+          if(r.left<p.left-1 || r.right>p.right+1 || r.top<p.top-1 || r.bottom>p.bottom+1) throw Error(JSON.stringify({text:b.textContent,button:r.toJSON(),ops:p.toJSON()}));
+        }
+        ops.scrollTop=0;ops.scrollLeft=0;return true;
+      })()`), `All right-side operations must remain reachable at ${width}×${height}`);
     }
-    assert(await evaluate(`(() => {
-      const dock=document.querySelector('[data-testid="persistent-keypad"]');
-      const r=dock.getBoundingClientRect();
-      const primary=[...dock.querySelectorAll('[data-testid^="persistent-key-"], [data-testid="persistent-apply-qty"], [data-testid="persistent-apply-price"]')];
-      return r.width>0 && r.height>0 && r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight && primary.length===14 &&
-        primary.every(button=>{
-          const k=button.getBoundingClientRect();
-          return k.width>=28 && k.height>=28 && k.top>=r.top && k.bottom<=r.bottom;
-        });
-    })()`), `Persistent keypad and its primary functions must fit at ${width}×${height}`);
-    if (width <= 760) {
-      await click('[data-testid="mobile-close-keypad"]');
-      await wait(`document.querySelector(".pos-dock-pad").getBoundingClientRect().height === 0`);
-    }
-    assert(await evaluate(`(() => {
-      const ops=document.querySelector(".pos-dock-ops");
-      for(const b of ops.querySelectorAll("button")) {
-        b.scrollIntoView({block:"nearest",inline:"nearest"});
-        const r=b.getBoundingClientRect(), p=ops.getBoundingClientRect();
-        if(r.left<p.left-1 || r.right>p.right+1 || r.top<p.top-1 || r.bottom>p.bottom+1) throw Error(JSON.stringify({text:b.textContent,button:r.toJSON(),ops:p.toJSON()}));
-      }
-      ops.scrollTop=0;ops.scrollLeft=0;return true;
-    })()`), `All right-side operations must remain reachable at ${width}×${height}`);
     if (width > 760) {
       assert(layout.menu.x <= 1 && layout.menu.x < layout.order.x, `Unified workspace must use the removed table column at ${width}`);
       assert(layout.actions.bottom <= height, `Actions clipped at ${width}`);
@@ -557,9 +554,10 @@ try {
     else await click('[data-testid="tab-grp"]');
     await wait(`!!document.querySelector('[data-testid="category-1"]')`);
     assert(await evaluate(`(() => {
-      const buttons=[...document.querySelectorAll(".pos-work-tabs > button")];
+      const buttons=[...document.querySelectorAll(".pos-work-tabs > button")].filter(b=>b.getBoundingClientRect().width>0);
+      const expected = innerWidth <= 760 ? 2 : 4;
       const widths=buttons.map(button=>button.getBoundingClientRect().width);
-      return buttons.length===4 && Math.max(...widths)-Math.min(...widths)<=1 && buttons.every(button => {
+      return buttons.length===expected && Math.max(...widths)-Math.min(...widths)<=1 && buttons.every(button => {
         const r=button.getBoundingClientRect();
         return r.height>=48 && r.width>=44 && r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight;
       });

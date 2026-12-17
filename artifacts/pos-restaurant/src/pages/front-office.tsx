@@ -3149,7 +3149,6 @@ export default function FrontOffice() {
   // MOito-style state
   const [numBuffer, setNumBuffer] = useState(""); // numpad buffer
   const [numpadMode, setNumpadMode] = useState<"qty" | "price">("qty"); // what the numpad applies to
-  const [mobileKeypadOpen, setMobileKeypadOpen] = useState(false);
   const [activePriceList, setActivePriceList] = useState(0); // 0=Servito 1=Asporto 2=Fidelity 3=Staff
   const [rightTab, setRightTab] = useState<"grp" | "art" | "var" | "tavl" | "clnt" | "tot">("tavl");
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
@@ -3297,8 +3296,7 @@ export default function FrontOffice() {
   const productAddQueueRef = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => {
     if (activeOrderId) quickAddOrderRef.current = null;
-    setMobileKeypadOpen(false);
-  }, [activeOrderId, mobilePanel]);
+  }, [activeOrderId]);
   const deleteItem = useDeleteOrderItem();
   const createPayment = useCreatePayment();
 
@@ -3569,7 +3567,6 @@ export default function FrontOffice() {
     setInvoiceCustomer(null);
     setSelectedItemId(null);
     setNumBuffer("");
-    setMobileKeypadOpen(false);
     refresh();
   }
 
@@ -4284,9 +4281,12 @@ export default function FrontOffice() {
               ) : (
                 <div className="text-[11px] font-medium text-slate-500">
                   {selectedItemId ? (
-                    <span className="text-primary font-semibold">
-                      {numpadMode === "price" ? "€ prezzo" : "qtà"} — inserisci valore
-                    </span>
+                    <>
+                      <span className="hidden sm:inline text-primary font-semibold">
+                        {numpadMode === "price" ? "€ prezzo" : "qtà"} — inserisci valore
+                      </span>
+                      <span className="sm:hidden">{activeOrderId ? "Ordine in corso" : "Nessun ordine"}</span>
+                    </>
                   ) : activeOrderId ? "Ordine in corso" : "Nessun ordine"}
                 </div>
               )}
@@ -4382,8 +4382,9 @@ export default function FrontOffice() {
                     onClick={e => {
                       e.stopPropagation();
                       if (isSelected) {
-                        // secondo tap: apre tab VAR
+                        // secondo tap: apre tab VAR (su mobile passa al pannello variazioni)
                         setRightTab("var");
+                        setMobilePanel("right");
                       } else {
                         setSelectedItemId(item.id);
                         setNumBuffer("");
@@ -4512,36 +4513,7 @@ export default function FrontOffice() {
       {/* == COLONNA COMANDI: tastierino, operazioni, Invia e Incassa == */}
       <aside className={cn("pos-control-panel", mobilePanel === "left" ? "flex" : "hidden sm:flex")} data-testid="pos-control-panel" aria-label="Comandi del conto">
       <section id="pos-more-operations" className="pos-keypad-dock" data-testid="persistent-keypad" aria-label="Tastierino e operazioni del conto">
-        <div className="pos-mobile-keypad-bar" role="group" aria-label="Modifica quantità o prezzo">
-          <button
-            type="button"
-            data-testid="mobile-open-qty"
-            onClick={() => { setNumpadMode("qty"); setMobileKeypadOpen(true); }}
-            className={cn("pos-mobile-kp-btn", mobileKeypadOpen && numpadMode === "qty" && "is-active")}
-          >
-            <Hash className="h-3.5 w-3.5" /> Modifica Qtà
-          </button>
-          <button
-            type="button"
-            data-testid="mobile-open-price"
-            onClick={() => { setNumpadMode("price"); setMobileKeypadOpen(true); }}
-            className={cn("pos-mobile-kp-btn", mobileKeypadOpen && numpadMode === "price" && "is-active")}
-          >
-            <Euro className="h-3.5 w-3.5" /> Modifica Prezzo
-          </button>
-          {mobileKeypadOpen && (
-            <button
-              type="button"
-              data-testid="mobile-close-keypad"
-              onClick={() => { setMobileKeypadOpen(false); setNumBuffer(""); }}
-              className="pos-mobile-kp-close"
-              aria-label="Chiudi tastierino"
-            >
-              <X className="h-3.5 w-3.5" /> Chiudi
-            </button>
-          )}
-        </div>
-        <div className={cn("pos-dock-pad", !mobileKeypadOpen && "pos-dock-pad-mobile-hidden")}>
+        <div className="pos-dock-pad">
           <div className="pos-dock-readout" data-testid="persistent-buffer" aria-live="polite">
             <span className="pos-dock-mode">
               {numpadMode === "price" ? <Euro className="h-3 w-3" /> : <Hash className="h-3 w-3" />}
