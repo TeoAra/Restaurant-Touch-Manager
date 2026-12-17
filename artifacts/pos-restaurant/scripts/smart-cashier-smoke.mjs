@@ -448,6 +448,13 @@ try {
     }
     const layout = await evaluate(`(() => { const rect = s => { const r = document.querySelector(s).getBoundingClientRect(); return {x:r.x, y:r.y, width:r.width, height:r.height, right:r.right, bottom:r.bottom}; }; return {body:document.documentElement.scrollWidth, menu:rect(".pos-menu-panel"), order:rect(".pos-order-panel"), actions:rect(".pos-order-actions")}; })()`);
     assert(layout.body <= width, `Horizontal page overflow at ${width}`);
+    if (width <= 760) {
+      // On mobile the numpad stays hidden by default so products have room,
+      // and opens only when editing quantity or price.
+      assert(await evaluate(`document.querySelector(".pos-dock-pad").getBoundingClientRect().height === 0`), `Mobile numpad must be hidden by default at ${width}×${height}`);
+      await click('[data-testid="mobile-open-qty"]');
+      await wait(`document.querySelector(".pos-dock-pad").getBoundingClientRect().height > 0`);
+    }
     assert(await evaluate(`(() => {
       const dock=document.querySelector('[data-testid="persistent-keypad"]');
       const r=dock.getBoundingClientRect();
@@ -458,6 +465,10 @@ try {
           return k.width>=28 && k.height>=28 && k.top>=r.top && k.bottom<=r.bottom;
         });
     })()`), `Persistent keypad and its primary functions must fit at ${width}×${height}`);
+    if (width <= 760) {
+      await click('[data-testid="mobile-close-keypad"]');
+      await wait(`document.querySelector(".pos-dock-pad").getBoundingClientRect().height === 0`);
+    }
     assert(await evaluate(`(() => {
       const ops=document.querySelector(".pos-dock-ops");
       for(const b of ops.querySelectorAll("button")) {
