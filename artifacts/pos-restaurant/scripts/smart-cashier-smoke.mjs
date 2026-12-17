@@ -538,7 +538,9 @@ try {
     assert(await evaluate(`(() => {
       const toolbar=document.querySelector(".pos-map-toolbar").getBoundingClientRect();
       if(toolbar.height>58) throw Error("Oversized map toolbar: "+JSON.stringify(toolbar.toJSON()));
-      const selectors=['[data-testid="button-map-back"]','[data-testid="room-selector"]','[data-testid="button-map-book"]'];
+      const selectors=innerWidth<=760
+        ? ['[data-testid="room-selector"]']
+        : ['[data-testid="button-map-back"]','[data-testid="room-selector"]','[data-testid="button-map-book"]'];
       return toolbar.height<=58 && selectors.every(s=>{
         const r=document.querySelector(s).getBoundingClientRect();
         const ok=r.width>0 && r.height>=44 && r.top>=toolbar.top-1 && r.bottom<=toolbar.bottom+1 && r.left>=0 && r.right<=innerWidth;

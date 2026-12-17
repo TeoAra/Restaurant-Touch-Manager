@@ -491,16 +491,23 @@
   .pos-control-panel .pos-dock-keys { grid-auto-rows: 36px; }
   .pos-control-panel .pos-dock-modes { grid-auto-rows: 36px; }
 }
+.pos-mobile-cancel-btn { display: none; }
+
 @media (max-width: 760px) {
   .pos-smart-live {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 74px minmax(0, 1fr) auto calc(52px + env(safe-area-inset-bottom));
+    grid-template-rows: 46px minmax(0, 1fr) auto calc(52px + env(safe-area-inset-bottom));
     grid-template-areas: "header" "main" "control" "nav";
   }
-  .pos-smart-header { padding: 4px 10px; gap: 0 8px; }
+  .pos-smart-header { padding: 4px 10px; gap: 0 8px; flex-wrap: nowrap; }
   .pos-smart-brand { font-size: 15px; }
-  .pos-sale-modes { margin-top: 3px; }
-  .pos-sale-modes button { padding: 4px 5px; font-size: 11px; }
+  /* Su mobile niente funzione Banco / Asporto / Delivery: solo Sala */
+  .pos-sale-modes { display: none !important; }
+
+  /* Mappa mobile: solo selettore sale (niente prenotazioni / indietro / contatori) */
+  .pos-map-header { padding: 6px 8px !important; }
+  .pos-map-book, .pos-map-counts, .pos-map-back, .pos-map-tools { display: none !important; }
+  .pos-room-selector { width: 100%; }
 
   /* Mobile = palmare da sala: niente pagamenti / incasso / tastierino / operazioni cassa */
   .pos-mobile-nav > .pos-mobile-checkout { display: none !important; }
@@ -509,10 +516,11 @@
   .pos-mobile-nav > button { gap: 2px; padding: 4px 3px; font-size: 10px; }
 
   /* Intestazione ordine, totale, fasi e coperto compatti per mostrare molti più prodotti */
-  .pos-smart-live .pos-order-panel > div:first-child { min-height: 38px; padding: 4px 8px; }
-  .pos-smart-live .pos-order-panel .pos-order-summary { padding: 4px 8px 3px; }
-  .pos-smart-live .pos-order-panel .pos-order-summary > div { padding: 5px 10px; border-radius: 10px; }
-  .pos-smart-live .pos-order-panel .pos-order-summary .text-lg { font-size: 15px; line-height: 1.2; }
+  .pos-smart-live .pos-order-panel > div:first-child { min-height: 36px; padding: 3px 8px; }
+  .pos-smart-live .pos-order-panel .pos-order-summary { padding: 3px 8px 2px; }
+  .pos-smart-live .pos-order-panel .pos-order-summary > div { padding: 4px 10px; border-radius: 9px; gap: 8px; }
+  .pos-smart-live .pos-order-panel .pos-order-summary > div > div:first-child { display: flex; align-items: baseline; gap: 6px; }
+  .pos-smart-live .pos-order-panel .pos-order-summary .text-lg { font-size: 15px; line-height: 1.1; }
   .pos-smart-live .pos-order-panel .pos-phase-selector { padding: 0 8px 3px; gap: 4px; }
   .pos-smart-live .pos-order-panel .pos-phase-selector button { height: 28px; min-height: 28px; font-size: 11px; padding: 0 8px; border-radius: 8px; }
   .pos-smart-live .pos-order-panel [data-testid="row-covers"] {
@@ -546,13 +554,19 @@
     font-size: 10px; margin-top: 1px;
   }
 
-  /* Barra bassa del conto su mobile: solo Invia in cucina */
+  /* Barra bassa del conto su mobile: Annulla ordine + Invia in cucina */
   .pos-view-menu .pos-control-panel { display: none !important; }
-  .pos-view-menu.pos-smart-live { grid-template-rows: 74px minmax(0, 1fr) 0 calc(52px + env(safe-area-inset-bottom)); }
+  .pos-view-menu.pos-smart-live { grid-template-rows: 46px minmax(0, 1fr) 0 calc(52px + env(safe-area-inset-bottom)); }
   .pos-control-panel { border-left: 0; border-top: 1px solid var(--pos-line); max-height: none; }
   .pos-control-panel > .pos-keypad-dock { display: none !important; }
-  .pos-control-panel .pos-order-actions { grid-template-columns: 1fr; padding: 6px 8px; }
+  .pos-control-panel .pos-order-actions { grid-template-columns: auto 1fr; gap: 6px; padding: 6px 8px; }
   .pos-control-panel .pos-order-actions > button { min-height: 40px; padding: 8px 12px; font-size: 13px; }
+  .pos-mobile-cancel-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    border-radius: 11px; border: 1px solid #fecaca; background: #fef2f2; color: #b91c1c;
+    font-weight: 700; white-space: nowrap;
+  }
+  .pos-mobile-cancel-btn:disabled { opacity: 0.35; }
   .pos-control-panel .pos-order-actions [data-testid="button-open-checkout"] { display: none; }
 }
 

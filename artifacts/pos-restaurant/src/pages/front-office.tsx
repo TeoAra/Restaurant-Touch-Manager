@@ -14,7 +14,6 @@ import {
   useUpdateOrderItem,
   useDeleteOrderItem,
   useCreatePayment,
-  useGetTopProducts,
   useGetDashboardAlerts,
 } from "@workspace/api-client-react";
 import type { TableStatus } from "@workspace/api-client-react";
@@ -668,9 +667,14 @@ function TableMapPanel({ tablesStatus, selectedTableId, onTableClick, onBack }: 
     }
     return { offX: -x0, offY: -y0, w: Math.ceil(x1 - x0), h: Math.ceil(y1 - y0) };
   }, [tablesStatus]);
-  // Adatta larghezza E altezza (mai oltre 1, nessuno scroll, nessun taglio).
-  const fitScale = containerSize.w > 0 && containerSize.h > 0 ? Math.min(containerSize.w / mapExtent.w, containerSize.h / mapExtent.h) : 1;
-  const scale = Math.max(Number.EPSILON, Math.min(fitScale, 1));
+  // Su desktop adatta larghezza E altezza (mai oltre 1); su mobile verticale riempie l'altezza disponibile eliminando le bande grigie.
+  const isMobilePortrait = containerSize.w > 0 && containerSize.w <= 760 && containerSize.h > containerSize.w;
+  const fitW = containerSize.w > 0 ? containerSize.w / mapExtent.w : 1;
+  const fitH = containerSize.h > 0 ? containerSize.h / mapExtent.h : 1;
+  const fitScale = containerSize.w > 0 && containerSize.h > 0 ? Math.min(fitW, fitH) : 1;
+  const scale = isMobilePortrait
+    ? Math.max(Number.EPSILON, Math.min(Math.max(fitW, fitH), 1.35))
+    : Math.max(Number.EPSILON, Math.min(fitScale, 1));
   const freeCount = filtered.filter(t => t.elementType !== "table" ? false : t.status === "free").length;
   const occupiedCount = filtered.filter(t => t.elementType !== "table" ? false : t.status === "occupied").length;
 
@@ -785,7 +789,16 @@ function TableMapPanel({ tablesStatus, selectedTableId, onTableClick, onBack }: 
       )}
 
       {/* Floor plan */}
-      <div ref={containerRef} className="flex-1 min-h-0 overflow-hidden bg-[#f4f6fa] relative flex items-center justify-center" data-testid="map-viewport">
+      <div
+        ref={containerRef}
+        className={cn(
+          "flex-1 min-h-0 relative flex",
+          isMobilePortrait
+            ? "overflow-auto bg-[#f8fafc] items-start justify-start p-1"
+            : "overflow-hidden bg-[#f4f6fa] items-center justify-center"
+        )}
+        data-testid="map-viewport"
+      >
         {(() => {
                     const canvasW = mapExtent.w;
           const canvasH = mapExtent.h;
@@ -3309,14 +3322,6 @@ export default function FrontOffice() {
   });
   const headerRtOk = Boolean(headerRtStatus?.found && (headerRtStatus.statoQ?.ok || headerRtStatus.stato2X?.ok));
   const { data: headerAlerts } = useGetDashboardAlerts({ query: { refetchInterval: 60_000, staleTime: 30_000 } as never });
-  const { data: topQuickRows = [] } = useGetTopProducts(undefined, { query: { staleTime: 120_000 } as never });
-  const quickTopProducts = useMemo(() => {
-    const byId = new Map((products as PosProduct[]).map(p => [p.id, p]));
-    return topQuickRows
-      .map(r => byId.get(r.productId))
-      .filter((p): p is PosProduct => !!p && p.available !== false)
-      .slice(0, 6);
-  }, [topQuickRows, products]);
 
   const refresh = useCallback(() => {
     qc.invalidateQueries({ queryKey: getGetTablesStatusQueryKey() });
@@ -4189,7 +4194,7 @@ export default function FrontOffice() {
               onClick={openMap}
               title={`${headerAlerts!.pendingReservations} prenotazioni da confermare`}
               data-testid="header-pending-reservations"
-              className="relative"
+              className="relative hidden sm:inline-flex"
             >
               <CalendarClock size={18} />
               <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-slate-950 text-[10px] font-bold flex items-center justify-center">
@@ -4285,9 +4290,14 @@ export default function FrontOffice() {
                       <span className="hidden sm:inline text-primary font-semibold">
                         {numpadMode === "price" ? "€ prezzo" : "qtà"} — inserisci valore
                       </span>
-                      <span className="sm:hidden">{activeOrderId ? "Ordine in corso" : "Nessun ordine"}</span>
+                      <span className="sm:hidden">{activeOrderId ? "Totale" : "Nessun ordine"}</span>
                     </>
-                  ) : activeOrderId ? "Ordine in corso" : "Nessun ordine"}
+                  ) : activeOrderId ? (
+                    <>
+                      <span className="hidden sm:inline">Ordine in corso</span>
+                      <span className="sm:hidden">Totale</span>
+                    </>
+                  ) : "Nessun ordine"}
                 </div>
               )}
               {coverTotal > 0 && (
@@ -4650,6 +4660,16 @@ export default function FrontOffice() {
       </section>
         {/* Bottone CASSA */}
         <div className="pos-order-actions px-2.5 pb-2.5 shrink-0">
+          <button
+            type="button"
+            className="pos-mobile-cancel-btn"
+            data-testid="button-mobile-cancel-order"
+            disabled={!activeOrderId}
+            onClick={() => setShowCancelConfirm(true)}
+            title="Annulla l'intero ordine"
+          >
+            <Trash2 size={15} /> Annulla
+          </button>
           <button className="pos-send-button" onClick={handleSendComanda} disabled={!activeOrderId || !hasDraftItems}>
             <Send size={17} /> Invia in cucina
           </button>
@@ -4697,30 +4717,6 @@ export default function FrontOffice() {
         {/* ── GRP: category grid */}
         {rightTab === "grp" && (
           <ScrollArea className="flex-1 bg-[#151827]">
-            {quickTopProducts.length > 0 && (
-              <div className="px-3 pt-3 pb-1" data-testid="quick-top-products">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Rapidi · Più venduti</div>
-                <div className="flex flex-wrap gap-1.5">
-                  {quickTopProducts.map(p => {
-                    const price = activePriceList === 2 && p.price2 ? p.price2
-                      : activePriceList === 3 && p.price3 ? p.price3
-                      : activePriceList === 4 && p.price4 ? p.price4
-                      : p.price;
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => handleAddProduct(p.id, price)}
-                        className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-900 hover:bg-slate-100 active:scale-95 transition-all text-xs font-semibold flex items-center gap-1.5 shadow-sm"
-                      >
-                        <span className="truncate max-w-[140px]">{p.name}</span>
-                        <span className="text-slate-500 tabular-nums">€{parseFloat(price).toFixed(2)}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
             <div className="pos-category-grid" data-testid="category-grid">
               {categories.map(cat => (
                 <CategoryButton key={cat.id} cat={cat} onClick={() => {
