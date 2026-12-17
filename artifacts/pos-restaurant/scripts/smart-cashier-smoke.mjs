@@ -521,6 +521,43 @@ try {
       await new Promise(r => setTimeout(r, 150));
       assert(await evaluate(`document.querySelector(".pos-order-panel").getBoundingClientRect().width > 0`), "Mobile order missing");
       assert(await evaluate(`document.querySelector(".pos-order-actions").getBoundingClientRect().bottom <= document.querySelector(".pos-mobile-nav").getBoundingClientRect().top + 1`), "Mobile actions clipped");
+
+      // Verifica modalità focus commento su mobile con tastiera aperta (viewport 390×420)
+      await click(".pos-order-item");
+      await new Promise(r => setTimeout(r, 120));
+      await click(".pos-order-item");
+      await wait(`!!document.querySelector(".pos-comment-textarea")`);
+      await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 420, deviceScaleFactor: 1, mobile: true });
+      await click(".pos-comment-textarea");
+      await evaluate(`(() => {
+        const ta = document.querySelector(".pos-comment-textarea");
+        if (ta) {
+          const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set;
+          setter.call(ta, "Senza cipolla, cottura media, portare con antipasti");
+          ta.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+      })()`);
+      await new Promise(r => setTimeout(r, 150));
+      const commentMetrics = await evaluate(`(() => {
+        const nav = document.querySelector(".pos-mobile-nav")?.getBoundingClientRect();
+        const hdr = document.querySelector(".pos-smart-header")?.getBoundingClientRect();
+        const box = document.querySelector(".pos-comment-box");
+        const ta = document.querySelector(".pos-comment-textarea")?.getBoundingClientRect();
+        const btn = [...document.querySelectorAll(".pos-comment-box button")].find(b => b.textContent.includes("Conferma commento"))?.getBoundingClientRect();
+        return {
+          hasFocusClass: box?.classList.contains("is-focused-mobile"),
+          navH: nav?.height, hdrH: hdr?.height,
+          taTop: ta?.top, taH: ta?.height, btnBottom: btn?.bottom, innerHeight
+        };
+      })()`);
+      assert(commentMetrics.navH === 0 && commentMetrics.hdrH === 0 && commentMetrics.taH >= 80 && commentMetrics.taTop >= 0 && commentMetrics.btnBottom <= commentMetrics.innerHeight + 1,
+        `Mobile comment focus mode failed: ${JSON.stringify(commentMetrics)}`);
+      const commentShot = await send("Page.captureScreenshot", { format: "jpeg", quality: 85 });
+      await writeFile(`generated-artifacts/pos-smart/comment-focus-390x420.jpg`, Buffer.from(commentShot.data, "base64"));
+      await click('[data-testid="button-close-comment-focus"]');
+      await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: true });
+      await click(".pos-mobile-nav > button:nth-child(2)");
+      await new Promise(r => setTimeout(r, 150));
     }
     const { data } = await send("Page.captureScreenshot", { format: "jpeg", quality: 80 });
     await writeFile(`generated-artifacts/pos-smart/${width}x${height}.jpg`, Buffer.from(data, "base64"));

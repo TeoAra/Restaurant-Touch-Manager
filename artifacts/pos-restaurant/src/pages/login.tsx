@@ -44,8 +44,8 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f4f6fa] flex items-center justify-center">
-      <div className="bg-white rounded-3xl shadow-xl p-8 w-80 flex flex-col items-center gap-6">
+    <div className="fixed inset-0 overflow-hidden overscroll-none bg-[#f4f6fa] flex items-center justify-center p-4 pt-[max(16px,env(safe-area-inset-top))] pb-[max(20px,env(safe-area-inset-bottom))] select-none touch-manipulation">
+      <div className="bg-white rounded-3xl shadow-xl p-6 sm:p-8 w-full max-w-xs flex flex-col items-center gap-5">
         {/* Logo */}
         <div className="flex flex-col items-center gap-3">
           <div className="h-14 w-14 rounded-2xl bg-primary flex items-center justify-center shadow-md">
@@ -72,17 +72,25 @@ export default function LoginPage() {
           ))}
         </div>
 
-        {error && (
-          <p className="text-sm text-red-500 font-medium -mt-2 text-center">{error}</p>
-        )}
+        {/* Spazio fisso per errore / verifica: il tastierino non si sposta mai */}
+        <div className="h-5 -my-2 flex items-center justify-center w-full">
+          {error ? (
+            <p className="text-sm text-red-500 font-medium text-center truncate">{error}</p>
+          ) : loading ? (
+            <div className="flex items-center gap-2 text-sm text-slate-400">
+              <div className="h-4 w-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+              Verifica in corso...
+            </div>
+          ) : null}
+        </div>
 
         {/* Numpad */}
         <div className="grid grid-cols-3 gap-2.5 w-full">
           {KEYS.map((k, i) => (
-            <button key={i} onClick={() => handleKey(k)}
+            <button key={i} type="button" onClick={() => handleKey(k)}
               disabled={!k || loading || pin.length >= 4}
               className={cn(
-                "h-14 rounded-xl text-xl font-bold transition-all active:scale-90",
+                "h-14 rounded-xl text-xl font-bold transition-all active:scale-95 touch-manipulation select-none",
                 k === "⌫"
                   ? "bg-red-50 text-red-500 hover:bg-red-100 border border-red-200"
                   : k
@@ -93,13 +101,6 @@ export default function LoginPage() {
             </button>
           ))}
         </div>
-
-        {loading && (
-          <div className="flex items-center gap-2 text-sm text-slate-400">
-            <div className="h-4 w-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-            Verifica in corso...
-          </div>
-        )}
       </div>
     </div>
   );

@@ -3264,9 +3264,12 @@ export default function FrontOffice() {
   const [editingItem, setEditingItem] = useState<EditableItem | null>(null);
   const [kpComment, setKpComment] = useState("");
   const [kpSaving, setKpSaving] = useState(false);
+  const [kpCommentFocused, setKpCommentFocused] = useState(false);
+  const kpTextareaRef = useRef<HTMLTextAreaElement>(null);
   const [modifierPicker, setModifierPicker] = useState<{ productId: number; productName: string; unitPrice: string; itemId?: number } | null>(null);
   const [selectedModifierIds, setSelectedModifierIds] = useState<Set<number>>(new Set());
   const [pickerKpNote, setPickerKpNote] = useState("");
+  const [pickerCommentFocused, setPickerCommentFocused] = useState(false);
   const [pickerModFilter, setPickerModFilter] = useState<"all" | "plus" | "minus">("all");
   const [varModFilter, setVarModFilter] = useState<"all" | "plus" | "minus">("all");
   const [selectedItemCategoryId, setSelectedItemCategoryId] = useState<number | null>(null);
@@ -4173,17 +4176,63 @@ export default function FrontOffice() {
 
   // ── Render ─────────────────────────────────────────────────────────────────
   function openMap() {
+    setKpCommentFocused(false);
     setRightTab("tavl");
     setMobilePanel("right");
   }
   function openCheckout() {
+    setKpCommentFocused(false);
     setPaymentMode("full");
     setRightTab("tot");
     setMobilePanel("right");
   }
 
+  useEffect(() => {
+    setKpCommentFocused(false);
+  }, [selectedItemId, rightTab, mobilePanel]);
+
+  useEffect(() => {
+    if (!modifierPicker) setPickerCommentFocused(false);
+  }, [modifierPicker]);
+
+  useEffect(() => {
+    if (!kpCommentFocused && !pickerCommentFocused) return;
+    const root = document.documentElement;
+    const syncViewport = () => {
+      const vv = window.visualViewport;
+      if (vv) {
+        root.style.setProperty("--vv-top", `${Math.max(0, Math.round(vv.offsetTop))}px`);
+        root.style.setProperty("--vv-height", `${Math.max(220, Math.round(vv.height))}px`);
+      } else {
+        root.style.setProperty("--vv-top", "0px");
+        root.style.setProperty("--vv-height", `${window.innerHeight}px`);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setKpCommentFocused(false);
+        setPickerCommentFocused(false);
+        kpTextareaRef.current?.blur();
+      }
+    };
+    syncViewport();
+    const vv = window.visualViewport;
+    vv?.addEventListener("resize", syncViewport);
+    vv?.addEventListener("scroll", syncViewport);
+    window.addEventListener("resize", syncViewport);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      vv?.removeEventListener("resize", syncViewport);
+      vv?.removeEventListener("scroll", syncViewport);
+      window.removeEventListener("resize", syncViewport);
+      window.removeEventListener("keydown", onKeyDown);
+      root.style.removeProperty("--vv-top");
+      root.style.removeProperty("--vv-height");
+    };
+  }, [kpCommentFocused, pickerCommentFocused]);
+
   return (
-    <div ref={viewportRef} className={cn("pos-smart-live", mobilePanel === "left" ? "pos-view-order" : "pos-view-menu")}>
+    <div ref={viewportRef} className={cn("pos-smart-live", mobilePanel === "left" ? "pos-view-order" : "pos-view-menu", kpCommentFocused && "pos-mobile-comment-focus")}>
       <header className="pos-smart-header">
         <div className="pos-smart-brand">Hello<span>Table</span><small>Cassa</small></div>
         <div className="pos-sale-modes" aria-label="Tipo di vendita">
@@ -5008,36 +5057,87 @@ export default function FrontOffice() {
                   )}
 
                   {/* ── Commento KP ── */}
-                  <div className="bg-white rounded-2xl border border-slate-200 p-3 space-y-2">
-                    <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-600">
-                      <span>Commento cucina / sala</span>
-                      <span className="ml-auto text-[10px] font-normal text-slate-400 normal-case tracking-normal">Solo comanda · nessun limite</span>
-                    </div>
+                  <div className={cn("pos-comment-box bg-white rounded-2xl border border-slate-200 p-3 space-y-2", kpCommentFocused && "is-focused-mobile")}>
+                    {kpCommentFocused ? (
+                      <div className="flex items-center gap-2 shrink-0">
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Commento cucina / sala</div>
+                          <div className="text-sm font-extrabold text-slate-900 truncate">{selectedItem.productName}</div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setKpCommentFocused(false);
+                            kpTextareaRef.current?.blur();
+                          }}
+                          className="shrink-0 h-9 px-3 rounded-xl border border-slate-300 bg-white text-slate-700 text-xs font-bold flex items-center gap-1 active:scale-95"
+                          data-testid="button-close-comment-focus">
+                          <X className="h-3.5 w-3.5" /> Chiudi
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-600">
+                        <span>Commento cucina / sala</span>
+                        <span className="ml-auto text-[10px] font-normal text-slate-400 normal-case tracking-normal">Solo comanda · nessun limite</span>
+                      </div>
+                    )}
                     <textarea
+                      ref={kpTextareaRef}
                       value={kpComment}
                       onChange={e => setKpComment(e.target.value)}
-                      onFocus={e => focusMobileField(e.currentTarget)}
+                      onFocus={e => {
+                        if (window.innerWidth <= 760) {
+                          setKpCommentFocused(true);
+                          window.scrollTo(0, 0);
+                        } else {
+                          focusMobileField(e.currentTarget);
+                        }
+                      }}
+                      onClick={() => {
+                        if (window.innerWidth <= 760) {
+                          setKpCommentFocused(true);
+                          window.scrollTo(0, 0);
+                        }
+                      }}
                       rows={3}
                       placeholder="Es. senza cipolla, ben cotto, allergia…"
                       className="pos-comment-textarea w-full px-3 py-2 text-base bg-slate-50 border border-slate-300 rounded-xl resize-y outline-none focus:ring-2 focus:ring-slate-400 focus:border-slate-500 text-slate-900 placeholder:text-slate-400"
                     />
-                    <button
-                      disabled={kpSaving}
-                      onClick={async () => {
-                        if (!activeOrderId || !selectedItem) return;
-                        setKpSaving(true);
-                        const r = await fetch(`${API}/orders/${activeOrderId}/items/${selectedItem.id}`, {
-                          method: "PATCH",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ notes: kpComment }),
-                        });
-                        if (r.ok) toast({ title: "Commento salvato" });
-                        refresh();
-                        setKpSaving(false);
-                      }}
-                      className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 text-white text-sm font-bold transition-all disabled:opacity-50">
-                      {kpSaving ? "Salvataggio…" : "Conferma commento"}
-                    </button>
+                    <div className={cn("flex items-center gap-2 shrink-0", !kpCommentFocused && "block")}>
+                      {kpCommentFocused && kpComment.trim().length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setKpComment("");
+                            kpTextareaRef.current?.focus();
+                          }}
+                          className="px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 text-sm font-semibold active:scale-95">
+                          Svuota
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={kpSaving}
+                        onClick={async () => {
+                          if (!activeOrderId || !selectedItem) return;
+                          setKpSaving(true);
+                          const r = await fetch(`${API}/orders/${activeOrderId}/items/${selectedItem.id}`, {
+                            method: "PATCH",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ notes: kpComment }),
+                          });
+                          if (r.ok) {
+                            toast({ title: "Commento salvato" });
+                            setKpCommentFocused(false);
+                            kpTextareaRef.current?.blur();
+                          }
+                          refresh();
+                          setKpSaving(false);
+                        }}
+                        className="flex-1 w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 text-white text-sm font-bold transition-all disabled:opacity-50">
+                        {kpSaving ? "Salvataggio…" : "Conferma commento"}
+                      </button>
+                    </div>
                   </div>
 
                   {/* Modifica prezzo */}
@@ -5691,18 +5791,30 @@ export default function FrontOffice() {
           : categoryModifiers;
         return (
           <Dialog open={!!modifierPicker} onOpenChange={o => !o && setModifierPicker(null)}>
-            <DialogContent className="max-w-sm p-0 overflow-hidden rounded-2xl">
+            <DialogContent className={cn("max-w-sm p-0 overflow-hidden rounded-2xl", pickerCommentFocused && "pos-picker-comment-focus")}>
               {/* Header */}
-              <div className="px-5 pt-5 pb-3 border-b border-slate-100">
-                <div className="font-bold text-slate-800 text-base leading-snug">{modifierPicker?.productName}</div>
-                <div className="text-xs text-slate-400 mt-0.5">
-                  {isEditing ? "Modifica variazioni e note" : "Seleziona variazioni (opzionale)"}
+              <div className="px-5 pt-4 pb-3 border-b border-slate-100 flex items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="font-bold text-slate-800 text-base leading-snug truncate">{modifierPicker?.productName}</div>
+                  <div className="text-xs text-slate-400 mt-0.5">
+                    {pickerCommentFocused
+                      ? "Scrivi il commento per la comanda"
+                      : isEditing ? "Modifica variazioni e note" : "Seleziona variazioni (opzionale)"}
+                  </div>
                 </div>
+                {pickerCommentFocused && (
+                  <button
+                    type="button"
+                    onClick={() => setPickerCommentFocused(false)}
+                    className="shrink-0 h-8 px-2.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-bold">
+                    Variazioni
+                  </button>
+                )}
               </div>
 
-              <div className="px-4 py-3 space-y-3 max-h-[60vh] overflow-y-auto">
+              <div className={cn("px-4 py-3 space-y-3 overflow-y-auto", pickerCommentFocused ? "flex-1 flex flex-col" : "max-h-[60vh]")}>
                 {/* Filtri tipo variazione */}
-                {pickerMods.length > 0 && (
+                {!pickerCommentFocused && pickerMods.length > 0 && (
                   <div className="flex gap-2">
                     {(["all", "plus", "minus"] as const).map(f => {
                       const labels = { all: "Tutte", plus: "+ Aggiungi", minus: "− Rimuovi" };
@@ -5728,7 +5840,7 @@ export default function FrontOffice() {
                 )}
 
                 {/* Lista variazioni filtrate */}
-                {pickerMods.length > 0 ? (
+                {!pickerCommentFocused && (pickerMods.length > 0 ? (
                   <div className="space-y-2">
                     {pickerMods
                       .filter(m => pickerModFilter === "all" || m.type === pickerModFilter)
@@ -5770,10 +5882,10 @@ export default function FrontOffice() {
                   </div>
                 ) : (
                   <div className="text-center py-4 text-slate-300 text-xs italic">Nessuna variazione per questa categoria</div>
-                )}
+                ))}
 
                 {/* Commento KP */}
-                <div className="pt-1">
+                <div className={cn("pt-1", pickerCommentFocused && "flex-1 flex flex-col pt-0")}>
                   <div className="text-[10px] font-bold uppercase tracking-widest text-slate-600 mb-1.5 flex items-center gap-1">
                     Commento cucina / sala
                     <span className="ml-auto text-[10px] font-normal text-slate-400 normal-case tracking-normal">Solo comanda · nessun limite</span>
@@ -5781,10 +5893,26 @@ export default function FrontOffice() {
                   <textarea
                     value={pickerKpNote}
                     onChange={e => setPickerKpNote(e.target.value)}
-                    onFocus={e => focusMobileField(e.currentTarget)}
+                    onFocus={e => {
+                      if (window.innerWidth <= 760) {
+                        setPickerCommentFocused(true);
+                        window.scrollTo(0, 0);
+                      } else {
+                        focusMobileField(e.currentTarget);
+                      }
+                    }}
+                    onClick={() => {
+                      if (window.innerWidth <= 760) {
+                        setPickerCommentFocused(true);
+                        window.scrollTo(0, 0);
+                      }
+                    }}
                     rows={3}
                     placeholder="Es. senza cipolla, ben cotto, allergia…"
-                    className="pos-comment-textarea w-full px-3 py-2 text-base bg-slate-50 border border-slate-300 rounded-xl resize-y outline-none focus:ring-2 focus:ring-slate-400 focus:border-slate-500 text-slate-900 placeholder:text-slate-400"
+                    className={cn(
+                      "pos-comment-textarea w-full px-3 py-2 text-base bg-slate-50 border border-slate-300 rounded-xl resize-y outline-none focus:ring-2 focus:ring-slate-400 focus:border-slate-500 text-slate-900 placeholder:text-slate-400",
+                      pickerCommentFocused && "flex-1 min-h-[84px] resize-none border-2 border-slate-900"
+                    )}
                   />
                 </div>
               </div>
