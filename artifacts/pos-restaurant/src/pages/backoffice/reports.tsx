@@ -2,9 +2,10 @@ import {
   useGetDashboardSummary,
   useGetSalesByDay,
   useGetTopProducts,
+  useGetInvoicesReport,
 } from "@workspace/api-client-react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
-import { TrendingUp, ShoppingCart, TableProperties, Euro, Receipt, Clock, Download } from "lucide-react";
+import { TrendingUp, ShoppingCart, TableProperties, Euro, Receipt, Clock, Download, FileText } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { BackofficeShell } from "@/components/BackofficeShell";
 import { useEffect, useState } from "react";
@@ -120,6 +121,191 @@ function IvaReportSection() {
           <p className="text-[11px] text-muted-foreground mt-3">
             Calcolo basato sull'aliquota IVA configurata per ogni prodotto. Utile per liquidazione mensile/trimestrale.
           </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const INVOICE_PAYMENT_LABELS: Record<string, string> = {
+  cash: "Contanti",
+  card: "Carta / POS",
+  satispay: "Satispay",
+  ticket: "Buoni Pasto",
+  other: "Altro",
+  unpaid: "Non registrato",
+};
+
+function formatItalianDate(day: string) {
+  const [y, m, d] = day.split("-");
+  return y && m && d ? `${d}/${m}/${y}` : day;
+}
+
+function InvoicesReportSection() {
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Rome",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+  const yesterdayDate = new Date(`${today}T12:00:00Z`);
+  yesterdayDate.setUTCDate(yesterdayDate.getUTCDate() - 1);
+  const yesterday = yesterdayDate.toISOString().slice(0, 10);
+  const monthStart = `${today.slice(0, 8)}01`;
+
+  const [from, setFrom] = useState(today);
+  const [to, setTo] = useState(today);
+  const { data, isLoading, error } = useGetInvoicesReport({ from, to });
+
+  const invoices = data?.invoices ?? [];
+  const methodLabel = (methods: string[]) =>
+    methods.length === 0
+      ? "Non registrato"
+      : methods.map(m => INVOICE_PAYMENT_LABELS[m] ?? m).join(" + ");
+
+  return (
+    <div className="bg-card border border-border rounded-xl p-5" data-testid="invoices-report-section">
+      <div className="flex items-center justify-between mb-3 flex-wrap gap-3">
+        <h3 className="font-bold text-foreground flex items-center gap-2">
+          <FileText className="h-4 w-4 text-primary" /> Fatture nel periodo
+        </h3>
+        <div className="flex items-center gap-2 text-sm flex-wrap">
+          <div className="flex rounded-lg border border-border overflow-hidden">
+            {[
+              { label: "Oggi", f: today, t: today },
+              { label: "Ieri", f: yesterday, t: yesterday },
+              { label: "Mese", f: monthStart, t: today },
+            ].map(preset => (
+              <button
+                key={preset.label}
+                type="button"
+                onClick={() => { setFrom(preset.f); setTo(preset.t); }}
+                className={`px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  from === preset.f && to === preset.t
+                    ? "bg-primary text-white"
+                    : "bg-background text-muted-foreground hover:bg-muted"
+                }`}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+          <label className="text-muted-foreground">Dal</label>
+          <input type="date" value={from} onChange={e => setFrom(e.target.value)}
+            className="bg-background border border-border rounded-md px-2 py-1 text-sm" />
+          <label className="text-muted-foreground">al</label>
+          <input type="date" value={to} onChange={e => setTo(e.target.value)}
+            className="bg-background border border-border rounded-md px-2 py-1 text-sm" />
+          <ExportCsvButton
+            disabled={invoices.length === 0}
+            onClick={() => downloadCsv(
+              `fatture_${from}_${to}.csv`,
+              ["Numero", "Tipo", "Data", "Cliente", "Stato", "Pagamento", "Totale"],
+              invoices.map(inv => [
+                inv.numeroDocumento,
+                inv.tipoDocumento,
+                inv.data,
+                inv.customerName ?? "",
+                inv.emessa ? "Emessa" : inv.stato === "annullata" ? "Annullata" : "Bozza",
+                methodLabel(inv.paymentMethods),
+                itNum(inv.totale),
+              ]),
+            )}
+          />
+        </div>
+      </div>
+
+      <p className="text-xs text-muted-foreground mb-4">
+        Riepilogo gestionale (non in Gestione Fiscale: l’invio allo SDI resta gestito su Passepartout).
+      </p>
+
+      {error && (
+        <p role="alert" className="text-sm text-red-800 mb-3">
+          Impossibile caricare le fatture del periodo selezionato.
+        </p>
+      )}
+
+      {data && (
+        <div className="flex flex-wrap items-center gap-2 mb-4 text-xs">
+          <span className="px-2.5 py-1 rounded-lg border border-border bg-muted/40 font-semibold text-foreground">
+            Emesse: {data.emesseCount}
+          </span>
+          <span className="px-2.5 py-1 rounded-lg border border-border bg-muted/40 font-semibold text-foreground">
+            Bozze: {data.bozzeCount}
+          </span>
+          <span className="px-2.5 py-1 rounded-lg border border-border bg-muted/40 font-semibold text-primary">
+            Totale: € {parseFloat(data.total).toFixed(2)}
+          </span>
+          {data.byMethod.map(m => (
+            <span key={m.method} className="px-2.5 py-1 rounded-lg border border-border bg-background text-muted-foreground">
+              {INVOICE_PAYMENT_LABELS[m.method] ?? m.method}: <strong className="text-foreground">€ {parseFloat(m.total).toFixed(2)}</strong> ({m.count})
+            </span>
+          ))}
+        </div>
+      )}
+
+      {isLoading ? (
+        <div className="text-center text-muted-foreground py-6 text-sm">Caricamento…</div>
+      ) : invoices.length === 0 ? (
+        <div className="text-center text-muted-foreground py-6 text-sm">
+          Nessuna fattura nel periodo selezionato
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs uppercase tracking-wide text-muted-foreground border-b border-border">
+                <th className="py-2 pr-3">Fattura</th>
+                <th className="py-2 pr-3">Data</th>
+                <th className="py-2 pr-3">Cliente</th>
+                <th className="py-2 pr-3">Stato</th>
+                <th className="py-2 pr-3">Pagamento</th>
+                <th className="py-2 text-right">Totale</th>
+              </tr>
+            </thead>
+            <tbody>
+              {invoices.map(inv => (
+                <tr key={inv.id} className="border-b border-border/50">
+                  <td className="py-2.5 pr-3 font-mono font-semibold text-foreground whitespace-nowrap">
+                    {inv.tipoDocumento} {inv.numeroDocumento}
+                  </td>
+                  <td className="py-2.5 pr-3 text-muted-foreground whitespace-nowrap">
+                    {formatItalianDate(inv.data)}
+                  </td>
+                  <td className="py-2.5 pr-3 text-foreground">
+                    {inv.customerName || <span className="text-muted-foreground italic">Cliente non indicato</span>}
+                  </td>
+                  <td className="py-2.5 pr-3 whitespace-nowrap">
+                    {inv.emessa ? (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                        Emessa
+                      </span>
+                    ) : inv.stato === "annullata" ? (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-red-50 text-red-700 border border-red-200">
+                        Annullata
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                        Bozza
+                      </span>
+                    )}
+                  </td>
+                  <td className="py-2.5 pr-3 whitespace-nowrap">
+                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border ${
+                      inv.paymentMethods.length > 0
+                        ? "bg-slate-50 text-slate-800 border-slate-200"
+                        : "bg-amber-50/70 text-amber-900 border-amber-200"
+                    }`}>
+                      {methodLabel(inv.paymentMethods)}
+                    </span>
+                  </td>
+                  <td className="py-2.5 text-right font-semibold text-foreground whitespace-nowrap">
+                    € {parseFloat(inv.totale).toFixed(2)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
     </div>
@@ -278,6 +464,9 @@ export default function ReportsPage() {
               </ResponsiveContainer>
             </div>
           </div>
+
+          {/* Fatture nel periodo (gestionale, non fiscale) */}
+          <InvoicesReportSection />
 
           {/* Report IVA */}
           <IvaReportSection />

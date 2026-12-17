@@ -134,3 +134,125 @@ export function closureBoundary(report: { createdAt: Moment; response: string | 
   const date = value ? new Date(value) : new Date(report.createdAt);
   return Number.isFinite(date.getTime()) ? date : new Date(report.createdAt);
 }
+
+const normalizeMethod = (method: string) =>
+  ({ contanti: "cash", bancomat: "card", carta: "card" } as Record<string, string>)[method] ?? method;
+
+export type InvoiceReportInput = {
+  id: number;
+  numeroDocumento: string;
+  data: string;
+  customerName: string | null;
+  orderId: number | null;
+  tipoDocumento: string;
+  stato: string;
+  totale: string;
+  issuedAt: Moment | null;
+  createdAt: Moment;
+};
+
+export function buildInvoicesReport(
+  invoices: InvoiceReportInput[],
+  payments: Payment[],
+  from: string,
+  to: string,
+) {
+  const byOp = new Map<string, Payment[]>();
+  const byOrder = new Map<number, Payment[]>();
+  for (const p of payments) {
+    if (p.operationId?.startsWith("invoice-")) {
+      const list = byOp.get(p.operationId) ?? [];
+      list.push(p);
+      byOp.set(p.operationId, list);
+    } else {
+      const list = byOrder.get(p.orderId) ?? [];
+      list.push(p);
+      byOrder.set(p.orderId, list);
+    }
+  }
+
+  const inRange = invoices
+    .filter(inv => inv.data >= from && inv.data <= to)
+    .sort((a, b) => b.data.localeCompare(a.data) || b.id - a.id);
+
+  let emesseCount = 0;
+  let bozzeCount = 0;
+  let annullateCount = 0;
+  let totalCents = 0;
+  const methodTotals = new Map<string, { count: number; total: number }>();
+
+  const rows = inRange.map(inv => {
+    const linked = byOp.get(`invoice-${inv.id}`)
+      ?? (inv.orderId != null ? byOrder.get(inv.orderId) ?? [] : []);
+    const methods: string[] = [];
+    let paidCents = 0;
+    for (const p of linked) {
+      const m = normalizeMethod(p.method);
+      if (!methods.includes(m)) methods.push(m);
+      paidCents += netPayment(p);
+    }
+
+    const emessa = inv.stato === "emessa";
+    if (inv.stato === "annullata") {
+      annullateCount += 1;
+    } else {
+      if (emessa) emesseCount += 1;
+      else bozzeCount += 1;
+      const sign = inv.tipoDocumento === "TD04" ? -1 : 1;
+      const signedCents = sign * minor(inv.totale);
+      totalCents += signedCents;
+
+      if (linked.length === 0) {
+        const entry = methodTotals.get("unpaid") ?? { count: 0, total: 0 };
+        entry.count += 1;
+        entry.total += signedCents;
+        methodTotals.set("unpaid", entry);
+      } else if (methods.length === 1) {
+        const entry = methodTotals.get(methods[0]) ?? { count: 0, total: 0 };
+        entry.count += 1;
+        entry.total += signedCents;
+        methodTotals.set(methods[0], entry);
+      } else {
+        const seen = new Set<string>();
+        for (const p of linked) {
+          const m = normalizeMethod(p.method);
+          const entry = methodTotals.get(m) ?? { count: 0, total: 0 };
+          if (!seen.has(m)) { entry.count += 1; seen.add(m); }
+          entry.total += sign * netPayment(p);
+          methodTotals.set(m, entry);
+        }
+      }
+    }
+
+    return {
+      id: inv.id,
+      numeroDocumento: inv.numeroDocumento,
+      data: inv.data,
+      customerName: inv.customerName ?? null,
+      tipoDocumento: inv.tipoDocumento,
+      stato: inv.stato,
+      emessa,
+      totale: money(minor(inv.totale)),
+      paymentMethods: methods,
+      paidAmount: money(paidCents),
+      issuedAt: inv.issuedAt ? new Date(inv.issuedAt).toISOString() : null,
+      createdAt: new Date(inv.createdAt).toISOString(),
+    };
+  });
+
+  return {
+    from,
+    to,
+    count: emesseCount + bozzeCount,
+    emesseCount,
+    bozzeCount,
+    annullateCount,
+    total: money(totalCents),
+    byMethod: [...methodTotals].map(([method, data]) => ({
+      method,
+      count: data.count,
+      total: money(data.total),
+    })),
+    invoices: rows,
+  };
+}

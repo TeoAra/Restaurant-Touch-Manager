@@ -1,8 +1,10 @@
 import { Router } from "express";
-import { db, ordersTable, orderItemsTable, tablesTable, paymentsTable, roomsTable } from "@workspace/db";
-import { eq, and, gte, lt, sql } from "drizzle-orm";
+import { db, ordersTable, orderItemsTable, productsTable, tablesTable, paymentsTable, roomsTable, invoicesTable, customersTable } from "@workspace/db";
+import { eq, and, gte, lt, lte, desc, sql } from "drizzle-orm";
 import { loadReportData, accountingVatReport } from "../lib/fiscal-accounting";
-import { buildReportLedger, summarizeLedger, reportDay, reportDayStart } from "../lib/report-ledger";
+import { buildReportLedger, buildInvoicesReport, summarizeLedger, reportDay, reportDayStart } from "../lib/report-ledger";
+import { invoiceNumber } from "../lib/billing";
+import { GetInvoicesReportResponse } from "@workspace/api-zod";
 
 const router = Router();
 const dayOffset = (days: number) => {
@@ -102,30 +104,39 @@ router.get("/top-products", async (req, res) => {
   const { from, to } = req.query as { from?: string; to?: string };
   const isDate = (s?: string) => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
 
-  // Il periodo è riferito alla data dell'ORDINE (non dell'articolo, che può
-  // essere stato aggiunto in un momento diverso): coerente con sales-by-day.
+  // Il periodo è riferito alla data dell'ORDINE (nel fuso italiano, coerente con
+  // sales-by-day), mai alla data dell'articolo.
   const conditions = [];
-  if (isDate(from)) conditions.push(gte(ordersTable.createdAt, new Date(`${from}T00:00:00`)));
+  if (isDate(from)) {
+    try { conditions.push(gte(ordersTable.createdAt, reportDayStart(from!))); }
+    catch { res.status(400).json({ error: "Data non valida" }); return; }
+  }
   if (isDate(to)) {
-    const toEnd = new Date(`${to}T00:00:00`);
-    toEnd.setDate(toEnd.getDate() + 1);
-    conditions.push(lt(ordersTable.createdAt, toEnd));
+    try {
+      reportDayStart(to!);
+      const nextDay = new Date(`${to}T00:00:00Z`);
+      nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+      conditions.push(lt(ordersTable.createdAt, reportDayStart(nextDay.toISOString().slice(0, 10))));
+    } catch { res.status(400).json({ error: "Data non valida" }); return; }
   }
 
   // Solo ordini pagati: il report deve riflettere le vendite reali,
   // non gli articoli di ordini ancora aperti o annullati.
   conditions.push(eq(ordersTable.status, "paid"));
 
-  // Aggregazione in SQL (GROUP BY) invece che in memoria
+  // Usa il nome reale attuale dal menu (products.name); solo se il prodotto è
+  // stato eliminato usa il nome più recente registrato su order_items, mai MAX()
+  // alfabetico che può mostrare vecchi nomi sostituiti.
   const rows = await db
     .select({
       productId: orderItemsTable.productId,
-      productName: sql<string>`MAX(${orderItemsTable.productName})`,
+      productName: sql<string>`COALESCE(MAX(${productsTable.name}), (ARRAY_AGG(${orderItemsTable.productName} ORDER BY ${orderItemsTable.createdAt} DESC, ${orderItemsTable.id} DESC))[1])`,
       totalQuantity: sql<number>`SUM(${orderItemsTable.quantity})::int`,
       totalRevenue: sql<string>`SUM(${orderItemsTable.subtotal}::numeric)::text`,
     })
     .from(orderItemsTable)
     .innerJoin(ordersTable, eq(orderItemsTable.orderId, ordersTable.id))
+    .leftJoin(productsTable, eq(orderItemsTable.productId, productsTable.id))
     .where(and(...conditions))
     .groupBy(orderItemsTable.productId)
     .orderBy(sql`SUM(${orderItemsTable.quantity}) DESC`)
@@ -137,6 +148,64 @@ router.get("/top-products", async (req, res) => {
     totalQuantity: r.totalQuantity,
     totalRevenue: parseFloat(r.totalRevenue ?? "0").toFixed(2),
   })));
+});
+
+// ── Fatture nel periodo (riepilogo gestionale per Report, non fiscale) ───────
+router.get("/invoices-report", async (req, res) => {
+  const { from, to } = req.query as { from?: string; to?: string };
+  const todayStr = reportDay(new Date());
+  const fromDate = from || todayStr;
+  const toDate = to || fromDate;
+  try {
+    const start = reportDayStart(fromDate);
+    reportDayStart(toDate);
+    const nextDay = new Date(`${toDate}T00:00:00Z`);
+    nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+    const end = reportDayStart(nextDay.toISOString().slice(0, 10));
+    if (start >= end) { res.status(400).json({ error: "Il periodo non è valido" }); return; }
+  } catch {
+    res.status(400).json({ error: "Data non valida" }); return;
+  }
+
+  const [invoices, payments] = await Promise.all([
+    db.select({
+      id: invoicesTable.id,
+      numero: invoicesTable.numero,
+      sezionale: invoicesTable.sezionale,
+      anno: invoicesTable.anno,
+      data: invoicesTable.data,
+      orderId: invoicesTable.orderId,
+      tipoDocumento: invoicesTable.tipoDocumento,
+      stato: invoicesTable.stato,
+      totale: invoicesTable.totale,
+      issuedAt: invoicesTable.issuedAt,
+      createdAt: invoicesTable.createdAt,
+      customerName: customersTable.ragioneSociale,
+    })
+      .from(invoicesTable)
+      .leftJoin(customersTable, eq(invoicesTable.customerId, customersTable.id))
+      .where(and(gte(invoicesTable.data, fromDate), lte(invoicesTable.data, toDate)))
+      .orderBy(desc(invoicesTable.data), desc(invoicesTable.id)),
+    db.select({
+      orderId: paymentsTable.orderId,
+      amount: paymentsTable.amount,
+      change: paymentsTable.change,
+      method: paymentsTable.method,
+      operationId: paymentsTable.operationId,
+      createdAt: paymentsTable.createdAt,
+    }).from(paymentsTable),
+  ]);
+
+  const report = buildInvoicesReport(
+    invoices.map(inv => ({
+      ...inv,
+      numeroDocumento: invoiceNumber(inv),
+    })),
+    payments,
+    fromDate,
+    toDate,
+  );
+  res.json(GetInvoicesReportResponse.parse(report));
 });
 
 // ── Alias per /api/fiscal/iva-report (compat: /api/dashboard/iva-report) ──

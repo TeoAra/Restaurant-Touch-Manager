@@ -698,6 +698,47 @@ export const GetTopProductsResponseItem = zod.object({
 export const GetTopProductsResponse = zod.array(GetTopProductsResponseItem);
 
 /**
+ * @summary Management invoice report with emission status and payment method
+ */
+export const GetInvoicesReportQueryParams = zod.object({
+  from: zod.coerce.string().optional(),
+  to: zod.coerce.string().optional(),
+});
+
+export const GetInvoicesReportResponse = zod.object({
+  from: zod.string(),
+  to: zod.string(),
+  count: zod.number(),
+  emesseCount: zod.number(),
+  bozzeCount: zod.number(),
+  annullateCount: zod.number(),
+  total: zod.string(),
+  byMethod: zod.array(
+    zod.object({
+      method: zod.string(),
+      count: zod.number(),
+      total: zod.string(),
+    }),
+  ),
+  invoices: zod.array(
+    zod.object({
+      id: zod.number(),
+      numeroDocumento: zod.string(),
+      data: zod.string(),
+      customerName: zod.string().nullable(),
+      tipoDocumento: zod.string(),
+      stato: zod.string(),
+      emessa: zod.boolean(),
+      totale: zod.string(),
+      paymentMethods: zod.array(zod.string()),
+      paidAmount: zod.string(),
+      issuedAt: zod.string().nullable(),
+      createdAt: zod.string(),
+    }),
+  ),
+});
+
+/**
  * @summary Current status of all tables with active order info
  */
 export const GetTablesStatusResponseItem = zod.object({

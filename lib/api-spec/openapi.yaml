@@ -660,6 +660,32 @@ paths:
                 items:
                   $ref: "#/components/schemas/TopProduct"
 
+  /dashboard/invoices-report:
+    get:
+      operationId: getInvoicesReport
+      tags: [dashboard]
+      summary: Management invoice report with emission status and payment method
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Invoices in period with emission status and payment methods
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvoicesReport"
+        "400":
+          description: Invalid date range
+
   /dashboard/tables-status:
     get:
       operationId: getTablesStatus
@@ -1586,6 +1612,99 @@ components:
         - productName
         - totalQuantity
         - totalRevenue
+
+    InvoiceReportMethodTotal:
+      type: object
+      properties:
+        method:
+          type: string
+        count:
+          type: integer
+        total:
+          type: string
+      required:
+        - method
+        - count
+        - total
+
+    InvoiceReportRow:
+      type: object
+      properties:
+        id:
+          type: integer
+        numeroDocumento:
+          type: string
+        data:
+          type: string
+        customerName:
+          type: ["string", "null"]
+        tipoDocumento:
+          type: string
+        stato:
+          type: string
+        emessa:
+          type: boolean
+        totale:
+          type: string
+        paymentMethods:
+          type: array
+          items:
+            type: string
+        paidAmount:
+          type: string
+        issuedAt:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+      required:
+        - id
+        - numeroDocumento
+        - data
+        - customerName
+        - tipoDocumento
+        - stato
+        - emessa
+        - totale
+        - paymentMethods
+        - paidAmount
+        - issuedAt
+        - createdAt
+
+    InvoicesReport:
+      type: object
+      properties:
+        from:
+          type: string
+        to:
+          type: string
+        count:
+          type: integer
+        emesseCount:
+          type: integer
+        bozzeCount:
+          type: integer
+        annullateCount:
+          type: integer
+        total:
+          type: string
+        byMethod:
+          type: array
+          items:
+            $ref: "#/components/schemas/InvoiceReportMethodTotal"
+        invoices:
+          type: array
+          items:
+            $ref: "#/components/schemas/InvoiceReportRow"
+      required:
+        - from
+        - to
+        - count
+        - emesseCount
+        - bozzeCount
+        - annullateCount
+        - total
+        - byMethod
+        - invoices
 
     TableStatus:
       type: object

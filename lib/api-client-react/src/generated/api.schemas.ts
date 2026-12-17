@@ -588,6 +588,41 @@ export interface TopProduct {
   totalRevenue: string;
 }
 
+export interface InvoiceReportMethodTotal {
+  method: string;
+  count: number;
+  total: string;
+}
+
+export interface InvoiceReportRow {
+  id: number;
+  numeroDocumento: string;
+  data: string;
+  /** @nullable */
+  customerName: string | null;
+  tipoDocumento: string;
+  stato: string;
+  emessa: boolean;
+  totale: string;
+  paymentMethods: string[];
+  paidAmount: string;
+  /** @nullable */
+  issuedAt: string | null;
+  createdAt: string;
+}
+
+export interface InvoicesReport {
+  from: string;
+  to: string;
+  count: number;
+  emesseCount: number;
+  bozzeCount: number;
+  annullateCount: number;
+  total: string;
+  byMethod: InvoiceReportMethodTotal[];
+  invoices: InvoiceReportRow[];
+}
+
 export type TableStatusStatus =
   (typeof TableStatusStatus)[keyof typeof TableStatusStatus];
 
@@ -644,6 +679,11 @@ export type GetSalesByDayParams = {
 };
 
 export type GetTopProductsParams = {
+  from?: string;
+  to?: string;
+};
+
+export type GetInvoicesReportParams = {
   from?: string;
   to?: string;
 };

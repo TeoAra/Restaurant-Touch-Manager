@@ -30,11 +30,13 @@ import type {
   ExpandedItemsResult,
   FiscalAccountingSummary,
   GetFiscalAccountingParams,
+  GetInvoicesReportParams,
   GetPublicBookingConfig200,
   GetSalesByDayParams,
   GetTopProductsParams,
   HealthStatus,
   InvoiceCourtesyPrintResult,
+  InvoicesReport,
   ListFiscalReports200Item,
   ListOrdersParams,
   ListProductsParams,
@@ -2873,6 +2875,106 @@ export function useGetTopProducts<
   },
 ): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getGetTopProductsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Management invoice report with emission status and payment method
+ */
+export const getGetInvoicesReportUrl = (params?: GetInvoicesReportParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/dashboard/invoices-report?${stringifiedParams}`
+    : `/api/dashboard/invoices-report`;
+};
+
+export const getInvoicesReport = async (
+  params?: GetInvoicesReportParams,
+  options?: RequestInit,
+): Promise<InvoicesReport> => {
+  return customFetch<InvoicesReport>(getGetInvoicesReportUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetInvoicesReportQueryKey = (
+  params?: GetInvoicesReportParams,
+) => {
+  return [
+    `/api/dashboard/invoices-report`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getGetInvoicesReportQueryOptions = <
+  TData = Awaited<ReturnType<typeof getInvoicesReport>>,
+  TError = ErrorType<void>,
+>(
+  params?: GetInvoicesReportParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getInvoicesReport>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetInvoicesReportQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getInvoicesReport>>
+  > = ({ signal }) => getInvoicesReport(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getInvoicesReport>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetInvoicesReportQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getInvoicesReport>>
+>;
+export type GetInvoicesReportQueryError = ErrorType<void>;
+
+/**
+ * @summary Management invoice report with emission status and payment method
+ */
+
+export function useGetInvoicesReport<
+  TData = Awaited<ReturnType<typeof getInvoicesReport>>,
+  TError = ErrorType<void>,
+>(
+  params?: GetInvoicesReportParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getInvoicesReport>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetInvoicesReportQueryOptions(params, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

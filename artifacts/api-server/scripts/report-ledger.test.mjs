@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildReportLedger, summarizeLedger, closureBoundary, reportDay, reportDayStart, vatLedgerReport } from "../src/lib/report-ledger.ts";
+import { buildReportLedger, buildInvoicesReport, summarizeLedger, closureBoundary, reportDay, reportDayStart, vatLedgerReport } from "../src/lib/report-ledger.ts";
 
 const moment = (hour, day = "2026-11-15") => `${day}T${hour}:00.000Z`;
 const receipt = (patch = {}) => ({ id: 1, orderId: 1, importo: "30.00", iva: "2.73",
@@ -110,4 +110,35 @@ test("cash payments with change count net collected cash, not tendered banknote 
     { method: "cash", amount: "12.50" },
     { method: "card", amount: "10.00" },
   ]);
+});
+test("invoices report shows emission status and payment method for a chosen day, excluding cancelled from totals", () => {
+  const report = buildInvoicesReport(
+    [
+      { id: 10, numeroDocumento: "1/24", data: "2026-12-16", customerName: "Alfa Srl", orderId: 100, tipoDocumento: "TD01", stato: "emessa", totale: "50.00", issuedAt: moment("19:00", "2026-12-16"), createdAt: moment("18:55", "2026-12-16") },
+      { id: 11, numeroDocumento: "1/25", data: "2026-12-16", customerName: "Beta Snc", orderId: 101, tipoDocumento: "TD01", stato: "bozza", totale: "30.00", issuedAt: null, createdAt: moment("20:00", "2026-12-16") },
+      { id: 12, numeroDocumento: "1/26", data: "2026-12-16", customerName: "Gamma Srl", orderId: null, tipoDocumento: "TD01", stato: "emessa", totale: "20.00", issuedAt: moment("21:00", "2026-12-16"), createdAt: moment("21:00", "2026-12-16") },
+      { id: 13, numeroDocumento: "1/27", data: "2026-12-16", customerName: "Annullata", orderId: null, tipoDocumento: "TD01", stato: "annullata", totale: "99.00", issuedAt: null, createdAt: moment("21:10", "2026-12-16") },
+      { id: 14, numeroDocumento: "1/28", data: "2026-12-17", customerName: "Altro giorno", orderId: null, tipoDocumento: "TD01", stato: "emessa", totale: "40.00", issuedAt: moment("10:00", "2026-12-17"), createdAt: moment("10:00", "2026-12-17") },
+    ],
+    [
+      { orderId: 100, amount: "50.00", change: null, method: "card", operationId: "invoice-10", createdAt: moment("18:56", "2026-12-16") },
+      { orderId: 101, amount: "50.00", change: "20.00", method: "contanti", operationId: null, createdAt: moment("20:01", "2026-12-16") },
+    ],
+    "2026-12-16",
+    "2026-12-16",
+  );
+  assert.equal(report.count, 3);
+  assert.equal(report.emesseCount, 2);
+  assert.equal(report.bozzeCount, 1);
+  assert.equal(report.annullateCount, 1);
+  assert.equal(report.total, "100.00");
+  assert.equal(report.invoices.length, 4);
+  const byId = Object.fromEntries(report.invoices.map(r => [r.id, r]));
+  assert.equal(byId[10].emessa, true);
+  assert.deepEqual(byId[10].paymentMethods, ["card"]);
+  assert.equal(byId[11].emessa, false);
+  assert.deepEqual(byId[11].paymentMethods, ["cash"]);
+  assert.equal(byId[11].paidAmount, "30.00");
+  assert.equal(byId[12].emessa, true);
+  assert.deepEqual(byId[12].paymentMethods, []);
 });
