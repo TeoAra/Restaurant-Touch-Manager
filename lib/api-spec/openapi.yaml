@@ -686,6 +686,75 @@ paths:
         "400":
           description: Invalid date range
 
+  /dashboard/sales-by-category:
+    get:
+      operationId: getSalesByCategory
+      tags: [dashboard]
+      summary: Paid order sales grouped by category
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Sales grouped by category
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CategorySale"
+        "400":
+          description: Invalid date range
+
+  /dashboard/sales-by-hour:
+    get:
+      operationId: getSalesByHour
+      tags: [dashboard]
+      summary: Paid order sales grouped by Italian hour of day
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Sales grouped by hour (0-23)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/HourlySale"
+        "400":
+          description: Invalid date range
+
+  /dashboard/alerts:
+    get:
+      operationId: getDashboardAlerts
+      tags: [dashboard]
+      summary: Lightweight operational alerts for dashboard
+      responses:
+        "200":
+          description: Operational counters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardAlerts"
+
   /dashboard/tables-status:
     get:
       operationId: getTablesStatus
@@ -1705,6 +1774,54 @@ components:
         - total
         - byMethod
         - invoices
+
+    CategorySale:
+      type: object
+      properties:
+        categoryId:
+          type: ["integer", "null"]
+        categoryName:
+          type: string
+        totalQuantity:
+          type: integer
+        totalRevenue:
+          type: string
+      required:
+        - categoryId
+        - categoryName
+        - totalQuantity
+        - totalRevenue
+
+    HourlySale:
+      type: object
+      properties:
+        hour:
+          type: integer
+        orders:
+          type: integer
+        revenue:
+          type: string
+      required:
+        - hour
+        - orders
+        - revenue
+
+    DashboardAlerts:
+      type: object
+      properties:
+        draftInvoices:
+          type: integer
+        openSospesi:
+          type: integer
+        pendingReservations:
+          type: integer
+        todayReservations:
+          type: integer
+      required:
+        - draftInvoices
+        - openSospesi
+        - pendingReservations
+        - todayReservations
 
     TableStatus:
       type: object

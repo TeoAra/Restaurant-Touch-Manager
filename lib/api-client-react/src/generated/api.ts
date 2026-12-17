@@ -21,20 +21,25 @@ import type {
   BillSelectionInput,
   BillSelectionPreview,
   Category,
+  CategorySale,
   CreateCategoryBody,
   CreateOrderBody,
   CreatePaymentBody,
   CreateProductBody,
   CreateTableBody,
+  DashboardAlerts,
   DashboardSummary,
   ExpandedItemsResult,
   FiscalAccountingSummary,
   GetFiscalAccountingParams,
   GetInvoicesReportParams,
   GetPublicBookingConfig200,
+  GetSalesByCategoryParams,
   GetSalesByDayParams,
+  GetSalesByHourParams,
   GetTopProductsParams,
   HealthStatus,
+  HourlySale,
   InvoiceCourtesyPrintResult,
   InvoicesReport,
   ListFiscalReports200Item,
@@ -2975,6 +2980,275 @@ export function useGetInvoicesReport<
   },
 ): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getGetInvoicesReportQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Paid order sales grouped by category
+ */
+export const getGetSalesByCategoryUrl = (params?: GetSalesByCategoryParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/dashboard/sales-by-category?${stringifiedParams}`
+    : `/api/dashboard/sales-by-category`;
+};
+
+export const getSalesByCategory = async (
+  params?: GetSalesByCategoryParams,
+  options?: RequestInit,
+): Promise<CategorySale[]> => {
+  return customFetch<CategorySale[]>(getGetSalesByCategoryUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetSalesByCategoryQueryKey = (
+  params?: GetSalesByCategoryParams,
+) => {
+  return [
+    `/api/dashboard/sales-by-category`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getGetSalesByCategoryQueryOptions = <
+  TData = Awaited<ReturnType<typeof getSalesByCategory>>,
+  TError = ErrorType<void>,
+>(
+  params?: GetSalesByCategoryParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getSalesByCategory>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetSalesByCategoryQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getSalesByCategory>>
+  > = ({ signal }) => getSalesByCategory(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getSalesByCategory>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetSalesByCategoryQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getSalesByCategory>>
+>;
+export type GetSalesByCategoryQueryError = ErrorType<void>;
+
+/**
+ * @summary Paid order sales grouped by category
+ */
+
+export function useGetSalesByCategory<
+  TData = Awaited<ReturnType<typeof getSalesByCategory>>,
+  TError = ErrorType<void>,
+>(
+  params?: GetSalesByCategoryParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getSalesByCategory>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetSalesByCategoryQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Paid order sales grouped by Italian hour of day
+ */
+export const getGetSalesByHourUrl = (params?: GetSalesByHourParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/dashboard/sales-by-hour?${stringifiedParams}`
+    : `/api/dashboard/sales-by-hour`;
+};
+
+export const getSalesByHour = async (
+  params?: GetSalesByHourParams,
+  options?: RequestInit,
+): Promise<HourlySale[]> => {
+  return customFetch<HourlySale[]>(getGetSalesByHourUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetSalesByHourQueryKey = (params?: GetSalesByHourParams) => {
+  return [`/api/dashboard/sales-by-hour`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetSalesByHourQueryOptions = <
+  TData = Awaited<ReturnType<typeof getSalesByHour>>,
+  TError = ErrorType<void>,
+>(
+  params?: GetSalesByHourParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getSalesByHour>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetSalesByHourQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getSalesByHour>>> = ({
+    signal,
+  }) => getSalesByHour(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getSalesByHour>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetSalesByHourQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getSalesByHour>>
+>;
+export type GetSalesByHourQueryError = ErrorType<void>;
+
+/**
+ * @summary Paid order sales grouped by Italian hour of day
+ */
+
+export function useGetSalesByHour<
+  TData = Awaited<ReturnType<typeof getSalesByHour>>,
+  TError = ErrorType<void>,
+>(
+  params?: GetSalesByHourParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getSalesByHour>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetSalesByHourQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Lightweight operational alerts for dashboard
+ */
+export const getGetDashboardAlertsUrl = () => {
+  return `/api/dashboard/alerts`;
+};
+
+export const getDashboardAlerts = async (
+  options?: RequestInit,
+): Promise<DashboardAlerts> => {
+  return customFetch<DashboardAlerts>(getGetDashboardAlertsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetDashboardAlertsQueryKey = () => {
+  return [`/api/dashboard/alerts`] as const;
+};
+
+export const getGetDashboardAlertsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getDashboardAlerts>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getDashboardAlerts>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetDashboardAlertsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getDashboardAlerts>>
+  > = ({ signal }) => getDashboardAlerts({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getDashboardAlerts>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetDashboardAlertsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getDashboardAlerts>>
+>;
+export type GetDashboardAlertsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Lightweight operational alerts for dashboard
+ */
+
+export function useGetDashboardAlerts<
+  TData = Awaited<ReturnType<typeof getDashboardAlerts>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getDashboardAlerts>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetDashboardAlertsQueryOptions(options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

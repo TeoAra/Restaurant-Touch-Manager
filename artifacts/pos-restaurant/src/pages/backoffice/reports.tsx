@@ -3,9 +3,11 @@ import {
   useGetSalesByDay,
   useGetTopProducts,
   useGetInvoicesReport,
+  useGetSalesByCategory,
+  useGetSalesByHour,
 } from "@workspace/api-client-react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
-import { TrendingUp, ShoppingCart, TableProperties, Euro, Receipt, Clock, Download, FileText } from "lucide-react";
+import { TrendingUp, ShoppingCart, TableProperties, Euro, Receipt, Clock, Download, FileText, Layers, BarChart3 } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { BackofficeShell } from "@/components/BackofficeShell";
 import { useEffect, useState } from "react";
@@ -381,151 +383,287 @@ function StatCard({ label, value, icon: Icon, sub }: { label: string; value: str
 }
 
 const RANGE_OPTIONS = [7, 14, 30, 90] as const;
+type ReportTab = "overview" | "invoices" | "products" | "iva";
 
 export default function ReportsPage() {
+  const [activeTab, setActiveTab] = useState<ReportTab>("overview");
   const { data: summary } = useGetDashboardSummary();
   const [rangeDays, setRangeDays] = useState<number>(14);
   const { data: salesByDay = [] } = useGetSalesByDay({ days: rangeDays });
 
-  // Filtro periodo per prodotti più venduti (vuoto = tutto lo storico)
+  // Filtro periodo condiviso per prodotti, categorie e fasce orarie (vuoto = tutto lo storico)
   const [tpFrom, setTpFrom] = useState("");
   const [tpTo, setTpTo] = useState("");
-  const { data: topProducts = [] } = useGetTopProducts(
-    tpFrom || tpTo ? { from: tpFrom || undefined, to: tpTo || undefined } : undefined,
-  );
+  const periodParams = tpFrom || tpTo ? { from: tpFrom || undefined, to: tpTo || undefined } : undefined;
+  const { data: topProducts = [] } = useGetTopProducts(periodParams);
+  const { data: salesByCategory = [] } = useGetSalesByCategory(periodParams);
+  const { data: salesByHour = [] } = useGetSalesByHour(periodParams);
 
   const chartData = salesByDay.map((d) => ({
-    date: new Date(d.date).toLocaleDateString("it-IT", { day: "2-digit", month: "2-digit" }),
+    date: new Date(`${d.date}T12:00:00`).toLocaleDateString("it-IT", { day: "2-digit", month: "2-digit" }),
     revenue: parseFloat(d.revenue),
     orders: d.orders,
   }));
 
+  const hourlyData = salesByHour
+    .filter((h) => h.orders > 0 || (h.hour >= 11 && h.hour <= 23))
+    .map((h) => ({
+      hour: `${String(h.hour).padStart(2, "0")}:00`,
+      orders: h.orders,
+      revenue: parseFloat(h.revenue),
+    }));
+
   const maxRevenue = Math.max(...topProducts.map((p) => parseFloat(p.totalRevenue)), 1);
+  const totalCategoryRevenue = salesByCategory.reduce((s, c) => s + parseFloat(c.totalRevenue), 0);
 
   return (
-    <BackofficeShell title="Report e Statistiche" subtitle="Andamento vendite e prodotti top" fixedHeight>
+    <BackofficeShell title="Report e Statistiche" subtitle="Turno, fatture, prodotti e fasce orarie" fixedHeight>
+      <div className="px-4 sm:px-6 pt-3 pb-2 border-b border-border bg-card shrink-0">
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Sezioni report">
+          {[
+            { id: "overview" as const, label: "Turno & Andamento", icon: BarChart3 },
+            { id: "invoices" as const, label: "Fatture", icon: FileText },
+            { id: "products" as const, label: "Prodotti & Orari", icon: Layers },
+            { id: "iva" as const, label: "IVA & Sospesi", icon: Receipt },
+          ].map((t) => {
+            const Icon = t.icon;
+            const active = activeTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                data-testid={`report-tab-${t.id}`}
+                onClick={() => setActiveTab(t.id)}
+                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors ${
+                  active
+                    ? "bg-slate-900 text-white shadow-sm"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900"
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       <ScrollArea className="flex-1">
-        <div className="p-6 space-y-6">
-          <FiscalAccountingPanel />
-          <p className="text-sm text-muted-foreground">I totali delle vendite includono documenti RT emessi e fatture, senza duplicare lo stesso ordine. Le sezioni giornaliere seguono la data di incasso/emissione; i prodotti e gli ordini seguono la data dell’ordine pagato.</p>
-          {/* KPI cards */}
-          {summary && (
-            <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-              <StatCard label="Vendite documentate oggi" value={`€ ${summary.todayRevenue}`} icon={Euro} />
-              <StatCard label="Ordini oggi" value={String(summary.todayOrders)} icon={ShoppingCart} />
-              <StatCard label="Ordini aperti" value={String(summary.openOrders)} icon={TrendingUp} />
-              <StatCard label="Tavoli occupati" value={`${summary.occupiedTables}/${summary.totalTables}`} icon={TableProperties} sub={`Valore medio: € ${summary.avgOrderValue}`} />
-            </div>
+        <div className="p-4 sm:p-6 space-y-6">
+          {activeTab === "overview" && (
+            <>
+              <FiscalAccountingPanel />
+              <p className="text-sm text-muted-foreground">
+                I totali delle vendite includono documenti RT emessi e fatture, senza duplicare lo stesso ordine. Le sezioni giornaliere seguono la data di incasso/emissione; i prodotti e gli ordini seguono la data dell’ordine pagato.
+              </p>
+
+              {/* KPI cards */}
+              {summary && (
+                <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+                  <StatCard label="Vendite documentate oggi" value={`€ ${summary.todayRevenue}`} icon={Euro} />
+                  <StatCard label="Ordini oggi" value={String(summary.todayOrders)} icon={ShoppingCart} />
+                  <StatCard label="Ordini aperti" value={String(summary.openOrders)} icon={TrendingUp} />
+                  <StatCard label="Tavoli occupati" value={`${summary.occupiedTables}/${summary.totalTables}`} icon={TableProperties} sub={`Valore medio: € ${summary.avgOrderValue}`} />
+                </div>
+              )}
+
+              {/* Sales chart */}
+              <div className="bg-card border border-border rounded-xl p-5">
+                <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
+                  <h3 className="font-bold text-foreground">Vendite ultimi {rangeDays} giorni</h3>
+                  <div className="flex items-center gap-2">
+                    <div className="flex rounded-lg border border-border overflow-hidden">
+                      {RANGE_OPTIONS.map(d => (
+                        <button
+                          key={d}
+                          onClick={() => setRangeDays(d)}
+                          className={`px-3 py-1.5 text-xs font-semibold transition-colors ${
+                            rangeDays === d
+                              ? "bg-slate-900 text-white"
+                              : "bg-background text-muted-foreground hover:bg-muted"
+                          }`}
+                        >
+                          {d}gg
+                        </button>
+                      ))}
+                    </div>
+                    <ExportCsvButton
+                      disabled={chartData.length === 0}
+                      onClick={() => downloadCsv(
+                        `vendite-${rangeDays}gg.csv`,
+                        ["Data", "Incasso", "Ordini"],
+                        salesByDay.map(d => [d.date, itNum(d.revenue), d.orders]),
+                      )}
+                    />
+                  </div>
+                </div>
+                <div className="h-56">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={chartData} margin={{ top: 0, right: 8, left: 0, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                      <XAxis dataKey="date" tick={{ fontSize: 11, fill: "#64748b" }} />
+                      <YAxis tick={{ fontSize: 11, fill: "#64748b" }} tickFormatter={(v) => `€${v}`} />
+                      <Tooltip
+                        contentStyle={{ backgroundColor: "#0f172a", border: "1px solid #334155", borderRadius: "8px", color: "#f8fafc" }}
+                        labelStyle={{ color: "#f8fafc" }}
+                        formatter={(v: number) => [`€ ${v.toFixed(2)}`, "Vendite"]}
+                      />
+                      <Bar dataKey="revenue" fill="#1e293b" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            </>
           )}
 
-          {/* Sales chart */}
-          <div className="bg-card border border-border rounded-xl p-5">
-            <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
-              <h3 className="font-bold text-foreground">Vendite ultimi {rangeDays} giorni</h3>
-              <div className="flex items-center gap-2">
-                <div className="flex rounded-lg border border-border overflow-hidden">
-                  {RANGE_OPTIONS.map(d => (
+          {activeTab === "invoices" && <InvoicesReportSection />}
+
+          {activeTab === "iva" && (
+            <>
+              <IvaReportSection />
+              <SospesiSection />
+            </>
+          )}
+
+          {activeTab === "products" && (
+            <>
+              {/* Shared period filter */}
+              <div className="bg-card border border-border rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="text-sm font-semibold text-foreground">Periodo di analisi (ordini pagati)</div>
+                <div className="flex items-center gap-2 text-sm flex-wrap">
+                  <label className="text-muted-foreground">Dal</label>
+                  <input type="date" value={tpFrom} onChange={e => setTpFrom(e.target.value)}
+                    className="bg-background border border-border rounded-md px-2 py-1 text-sm" />
+                  <label className="text-muted-foreground">al</label>
+                  <input type="date" value={tpTo} onChange={e => setTpTo(e.target.value)}
+                    className="bg-background border border-border rounded-md px-2 py-1 text-sm" />
+                  {(tpFrom || tpTo) && (
                     <button
-                      key={d}
-                      onClick={() => setRangeDays(d)}
-                      className={`px-3 py-1.5 text-xs font-semibold transition-colors ${
-                        rangeDays === d
-                          ? "bg-primary text-white"
-                          : "bg-background text-muted-foreground hover:bg-muted"
-                      }`}
+                      type="button"
+                      onClick={() => { setTpFrom(""); setTpTo(""); }}
+                      className="text-xs text-muted-foreground hover:text-foreground underline"
                     >
-                      {d}gg
+                      Tutto lo storico
                     </button>
-                  ))}
-                </div>
-                <ExportCsvButton
-                  disabled={chartData.length === 0}
-                  onClick={() => downloadCsv(
-                    `vendite-${rangeDays}gg.csv`,
-                    ["Data", "Incasso", "Ordini"],
-                    salesByDay.map(d => [d.date, itNum(d.revenue), d.orders]),
                   )}
-                />
+                </div>
               </div>
-            </div>
-            <div className="h-56">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={chartData} margin={{ top: 0, right: 8, left: 0, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(217 19% 15%)" />
-                  <XAxis dataKey="date" tick={{ fontSize: 11, fill: "hsl(215 20.2% 65.1%)" }} />
-                  <YAxis tick={{ fontSize: 11, fill: "hsl(215 20.2% 65.1%)" }} tickFormatter={(v) => `€${v}`} />
-                  <Tooltip
-                    contentStyle={{ backgroundColor: "hsl(222 20% 11%)", border: "1px solid hsl(217 19% 15%)", borderRadius: "8px" }}
-                    labelStyle={{ color: "hsl(210 40% 98%)" }}
-                    formatter={(v: number) => [`€ ${v.toFixed(2)}`, "Incasso"]}
+
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                {/* Top products */}
+                <div className="bg-card border border-border rounded-xl p-5">
+                  <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
+                    <h3 className="font-bold text-foreground">Prodotti più venduti</h3>
+                    <ExportCsvButton
+                      disabled={topProducts.length === 0}
+                      onClick={() => downloadCsv(
+                        `top-prodotti${tpFrom ? `_${tpFrom}` : ""}${tpTo ? `_${tpTo}` : ""}.csv`,
+                        ["Posizione", "Prodotto", "Quantità", "Incasso"],
+                        topProducts.map((p, i) => [i + 1, p.productName, p.totalQuantity, itNum(p.totalRevenue)]),
+                      )}
+                    />
+                  </div>
+                  <div className="space-y-3">
+                    {topProducts.length === 0 ? (
+                      <div className="text-center text-muted-foreground py-4 text-sm">Nessun dato disponibile</div>
+                    ) : topProducts.map((p, i) => (
+                      <div key={p.productId} className="flex items-center gap-3">
+                        <div className="text-muted-foreground font-mono text-sm w-5 shrink-0">{i + 1}</div>
+                        <div className="flex-1 min-w-0">
+                          <div className="font-medium text-foreground text-sm truncate">{p.productName}</div>
+                          <div className="mt-1 h-1.5 bg-muted rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-slate-800 rounded-full transition-all"
+                              style={{ width: `${(parseFloat(p.totalRevenue) / maxRevenue) * 100}%` }}
+                            />
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <div className="text-slate-900 font-bold text-sm">€ {p.totalRevenue}</div>
+                          <div className="text-muted-foreground text-xs">{p.totalQuantity} pz</div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Sales by category */}
+                <div className="bg-card border border-border rounded-xl p-5" data-testid="sales-by-category-section">
+                  <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
+                    <h3 className="font-bold text-foreground">Vendite per categoria</h3>
+                    <ExportCsvButton
+                      disabled={salesByCategory.length === 0}
+                      onClick={() => downloadCsv(
+                        `vendite-categorie${tpFrom ? `_${tpFrom}` : ""}${tpTo ? `_${tpTo}` : ""}.csv`,
+                        ["Categoria", "Quantità", "Incasso", "Quota %"],
+                        salesByCategory.map(c => [
+                          c.categoryName,
+                          c.totalQuantity,
+                          itNum(c.totalRevenue),
+                          totalCategoryRevenue > 0 ? ((parseFloat(c.totalRevenue) / totalCategoryRevenue) * 100).toFixed(1) : "0",
+                        ]),
+                      )}
+                    />
+                  </div>
+                  <div className="space-y-3">
+                    {salesByCategory.length === 0 ? (
+                      <div className="text-center text-muted-foreground py-4 text-sm">Nessun dato disponibile</div>
+                    ) : salesByCategory.map((c) => {
+                      const pct = totalCategoryRevenue > 0 ? (parseFloat(c.totalRevenue) / totalCategoryRevenue) * 100 : 0;
+                      return (
+                        <div key={String(c.categoryId ?? "none")} className="space-y-1">
+                          <div className="flex items-center justify-between text-sm">
+                            <span className="font-medium text-foreground truncate">{c.categoryName}</span>
+                            <span className="text-slate-900 font-bold shrink-0 ml-2">
+                              € {c.totalRevenue} <span className="text-xs font-normal text-muted-foreground">({pct.toFixed(0)}% · {c.totalQuantity} pz)</span>
+                            </span>
+                          </div>
+                          <div className="h-1.5 bg-muted rounded-full overflow-hidden">
+                            <div className="h-full bg-slate-700 rounded-full transition-all" style={{ width: `${pct}%` }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Hourly peak chart */}
+              <div className="bg-card border border-border rounded-xl p-5" data-testid="sales-by-hour-section">
+                <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
+                  <div>
+                    <h3 className="font-bold text-foreground">Fasce orarie di punta</h3>
+                    <p className="text-xs text-muted-foreground">Distribuzione ordini pagati per ora (ora italiana)</p>
+                  </div>
+                  <ExportCsvButton
+                    disabled={hourlyData.length === 0}
+                    onClick={() => downloadCsv(
+                      `fasce-orarie${tpFrom ? `_${tpFrom}` : ""}${tpTo ? `_${tpTo}` : ""}.csv`,
+                      ["Ora", "Ordini", "Incasso"],
+                      salesByHour.map(h => [`${String(h.hour).padStart(2, "0")}:00`, h.orders, itNum(h.revenue)]),
+                    )}
                   />
-                  <Bar dataKey="revenue" fill="hsl(158 46% 29%)" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-
-          {/* Fatture nel periodo (gestionale, non fiscale) */}
-          <InvoicesReportSection />
-
-          {/* Report IVA */}
-          <IvaReportSection />
-
-          {/* Conti sospesi */}
-          <SospesiSection />
-
-          {/* Top products */}
-          <div className="bg-card border border-border rounded-xl p-5">
-            <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
-              <h3 className="font-bold text-foreground">Prodotti più venduti</h3>
-              <div className="flex items-center gap-2 text-sm">
-                <label className="text-muted-foreground">Dal</label>
-                <input type="date" value={tpFrom} onChange={e => setTpFrom(e.target.value)}
-                  className="bg-background border border-border rounded-md px-2 py-1 text-sm" />
-                <label className="text-muted-foreground">al</label>
-                <input type="date" value={tpTo} onChange={e => setTpTo(e.target.value)}
-                  className="bg-background border border-border rounded-md px-2 py-1 text-sm" />
-                {(tpFrom || tpTo) && (
-                  <button
-                    onClick={() => { setTpFrom(""); setTpTo(""); }}
-                    className="text-xs text-muted-foreground hover:text-foreground underline"
-                  >
-                    Tutto
-                  </button>
-                )}
-                <ExportCsvButton
-                  disabled={topProducts.length === 0}
-                  onClick={() => downloadCsv(
-                    `top-prodotti${tpFrom ? `_${tpFrom}` : ""}${tpTo ? `_${tpTo}` : ""}.csv`,
-                    ["Posizione", "Prodotto", "Quantità", "Incasso"],
-                    topProducts.map((p, i) => [i + 1, p.productName, p.totalQuantity, itNum(p.totalRevenue)]),
-                  )}
-                />
-              </div>
-            </div>
-            <div className="space-y-3">
-              {topProducts.length === 0 ? (
-                <div className="text-center text-muted-foreground py-4 text-sm">Nessun dato disponibile</div>
-              ) : topProducts.map((p, i) => (
-                <div key={p.productId} className="flex items-center gap-3">
-                  <div className="text-muted-foreground font-mono text-sm w-5 shrink-0">{i + 1}</div>
-                  <div className="flex-1 min-w-0">
-                    <div className="font-medium text-foreground text-sm truncate">{p.productName}</div>
-                    <div className="mt-1 h-1.5 bg-muted rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-primary rounded-full transition-all"
-                        style={{ width: `${(parseFloat(p.totalRevenue) / maxRevenue) * 100}%` }}
-                      />
-                    </div>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <div className="text-primary font-bold text-sm">€ {p.totalRevenue}</div>
-                    <div className="text-muted-foreground text-xs">{p.totalQuantity} pz</div>
-                  </div>
                 </div>
-              ))}
-            </div>
-          </div>
+                <div className="h-56">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={hourlyData} margin={{ top: 0, right: 8, left: 0, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                      <XAxis dataKey="hour" tick={{ fontSize: 11, fill: "#64748b" }} />
+                      <YAxis tick={{ fontSize: 11, fill: "#64748b" }} tickFormatter={(v) => `€${v}`} />
+                      <Tooltip
+                        contentStyle={{ backgroundColor: "#0f172a", border: "1px solid #334155", borderRadius: "8px", color: "#f8fafc" }}
+                        labelStyle={{ color: "#f8fafc" }}
+                        formatter={(v: number, name: string) => [name === "revenue" ? `€ ${v.toFixed(2)}` : `${v} ordini`, name === "revenue" ? "Incasso" : "Ordini"]}
+                      />
+                      <Bar dataKey="revenue" fill="#334155" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            </>
+          )}
         </div>
       </ScrollArea>
     </BackofficeShell>

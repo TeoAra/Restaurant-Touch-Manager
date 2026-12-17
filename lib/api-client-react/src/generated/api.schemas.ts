@@ -623,6 +623,27 @@ export interface InvoicesReport {
   invoices: InvoiceReportRow[];
 }
 
+export interface CategorySale {
+  /** @nullable */
+  categoryId: number | null;
+  categoryName: string;
+  totalQuantity: number;
+  totalRevenue: string;
+}
+
+export interface HourlySale {
+  hour: number;
+  orders: number;
+  revenue: string;
+}
+
+export interface DashboardAlerts {
+  draftInvoices: number;
+  openSospesi: number;
+  pendingReservations: number;
+  todayReservations: number;
+}
+
 export type TableStatusStatus =
   (typeof TableStatusStatus)[keyof typeof TableStatusStatus];
 
@@ -684,6 +705,16 @@ export type GetTopProductsParams = {
 };
 
 export type GetInvoicesReportParams = {
+  from?: string;
+  to?: string;
+};
+
+export type GetSalesByCategoryParams = {
+  from?: string;
+  to?: string;
+};
+
+export type GetSalesByHourParams = {
   from?: string;
   to?: string;
 };

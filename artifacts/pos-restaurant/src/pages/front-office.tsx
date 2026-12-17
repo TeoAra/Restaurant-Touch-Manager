@@ -14,6 +14,8 @@ import {
   useUpdateOrderItem,
   useDeleteOrderItem,
   useCreatePayment,
+  useGetTopProducts,
+  useGetDashboardAlerts,
 } from "@workspace/api-client-react";
 import type { TableStatus } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
@@ -3298,6 +3300,24 @@ export default function FrontOffice() {
   const deleteItem = useDeleteOrderItem();
   const createPayment = useCreatePayment();
 
+  // Stato rapido RT e prenotazioni pendenti nella barra in alto (solo lettura)
+  const { data: headerRtStatus } = useQuery<{ found?: boolean; statoQ?: { ok?: boolean }; stato2X?: { ok?: boolean } }>({
+    queryKey: ["fiscal_printer_status"],
+    queryFn: () => fetch(`${API}/fiscal/printer-status`).then(r => r.ok ? r.json() : { found: false }),
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+  });
+  const headerRtOk = Boolean(headerRtStatus?.found && (headerRtStatus.statoQ?.ok || headerRtStatus.stato2X?.ok));
+  const { data: headerAlerts } = useGetDashboardAlerts({ query: { refetchInterval: 60_000, staleTime: 30_000 } as never });
+  const { data: topQuickRows = [] } = useGetTopProducts(undefined, { query: { staleTime: 120_000 } as never });
+  const quickTopProducts = useMemo(() => {
+    const byId = new Map((products as PosProduct[]).map(p => [p.id, p]));
+    return topQuickRows
+      .map(r => byId.get(r.productId))
+      .filter((p): p is PosProduct => !!p && p.available !== false)
+      .slice(0, 6);
+  }, [topQuickRows, products]);
+
   const refresh = useCallback(() => {
     qc.invalidateQueries({ queryKey: getGetTablesStatusQueryKey() });
     if (activeOrderId) qc.invalidateQueries({ queryKey: getGetOrderQueryKey(activeOrderId) });
@@ -4156,6 +4176,27 @@ export default function FrontOffice() {
         </div>
         <span className="pos-smart-operator">{foUser?.name}</span>
         <div className="pos-header-services" data-testid="header-services">
+          <span
+            data-testid="header-rt-status"
+            title={headerRtOk ? "Cassa RT connessa" : headerRtStatus?.found ? "Cassa RT non raggiungibile" : "Cassa RT non configurata"}
+            className="hidden sm:inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-white/10 text-[11px] font-semibold text-white/90 select-none"
+          >
+            <span className={cn("h-2 w-2 rounded-full", headerRtOk ? "bg-emerald-400" : "bg-amber-400")} />
+            RT
+          </span>
+          {(headerAlerts?.pendingReservations ?? 0) > 0 && (
+            <button
+              onClick={openMap}
+              title={`${headerAlerts!.pendingReservations} prenotazioni da confermare`}
+              data-testid="header-pending-reservations"
+              className="relative"
+            >
+              <CalendarClock size={18} />
+              <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-slate-950 text-[10px] font-bold flex items-center justify-center">
+                {headerAlerts!.pendingReservations}
+              </span>
+            </button>
+          )}
           <button onClick={() => setShowLog(v => !v)} aria-label="Registro" title="Registro"
             className={showLog ? "is-active" : ""} data-testid="button-header-log">
             <ScrollText size={18} />
@@ -4652,6 +4693,30 @@ export default function FrontOffice() {
         {/* ── GRP: category grid */}
         {rightTab === "grp" && (
           <ScrollArea className="flex-1 bg-[#151827]">
+            {quickTopProducts.length > 0 && (
+              <div className="px-3 pt-3 pb-1" data-testid="quick-top-products">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Rapidi · Più venduti</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {quickTopProducts.map(p => {
+                    const price = activePriceList === 2 && p.price2 ? p.price2
+                      : activePriceList === 3 && p.price3 ? p.price3
+                      : activePriceList === 4 && p.price4 ? p.price4
+                      : p.price;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => handleAddProduct(p.id, price)}
+                        className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-900 hover:bg-slate-100 active:scale-95 transition-all text-xs font-semibold flex items-center gap-1.5 shadow-sm"
+                      >
+                        <span className="truncate max-w-[140px]">{p.name}</span>
+                        <span className="text-slate-500 tabular-nums">€{parseFloat(price).toFixed(2)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             <div className="pos-category-grid" data-testid="category-grid">
               {categories.map(cat => (
                 <CategoryButton key={cat.id} cat={cat} onClick={() => {

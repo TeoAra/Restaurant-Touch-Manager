@@ -104,6 +104,14 @@ try {
       else if (path === "/api/fiscal/iva-report") body = { perAliquota: [
         { aliquota: "10", imponibile: "72.73", iva: "7.27", totale: "80.00", orders: 4 },
       ], perMetodo: [] };
+      else if (path === "/api/dashboard/invoices-report") body = {
+        from: "2026-11-16", to: "2026-11-16", count: 1, emesseCount: 1, bozzeCount: 0, annullateCount: 0, total: "50.00",
+        byMethod: [{ method: "card", count: 1, total: "50.00" }],
+        invoices: [{ id: 10, numeroDocumento: "1/24", data: "2026-11-16", customerName: "Cliente Test", tipoDocumento: "TD01", stato: "emessa", emessa: true, totale: "50.00", paymentMethods: ["card"], paidAmount: "50.00", issuedAt: accountingFixture.to, createdAt: accountingFixture.to }],
+      };
+      else if (path === "/api/dashboard/sales-by-category") body = [{ categoryId: 1, categoryName: "Birre", totalQuantity: 10, totalRevenue: "60.00" }];
+      else if (path === "/api/dashboard/sales-by-hour") body = Array.from({ length: 24 }, (_, hour) => ({ hour, orders: hour === 20 ? 5 : 0, revenue: hour === 20 ? "80.00" : "0.00" }));
+      else if (path === "/api/dashboard/alerts") body = { draftInvoices: 1, openSospesi: 0, pendingReservations: 0, todayReservations: 2 };
       else if ((process.env.POS_Z_CHECK === "1" || process.env.POS_Z_RECOVERY_CHECK === "1") && path === "/api/fiscal/printer-status") body = {
         found: true, printer: { name: "RT simulata", ip: "192.0.2.1", port: 1126 },
         stato2X: { ok: true, status: { errCode: "000", scontrinoAperto: false, carta: false } },
@@ -1311,6 +1319,11 @@ try {
     }
     await send("Page.navigate", { url: new URL("/backoffice/reports", origin).href });
     await wait(`document.querySelector('[data-testid="fiscal-accounting-totals"]')?.textContent.includes("80,00")`);
+    await click('[data-testid="report-tab-invoices"]');
+    await wait(`document.querySelector('[data-testid="invoices-report-section"]')?.textContent.includes("1/24")`);
+    await click('[data-testid="report-tab-products"]');
+    await wait(`document.querySelector('[data-testid="sales-by-category-section"]')?.textContent.includes("Birre")`);
+    await click('[data-testid="report-tab-iva"]');
     await wait(`document.body.textContent.includes("72.73") || document.body.textContent.includes("72,73")`);
     assert(!writes.slice(before).length, "Viewing reports and reading totals never creates a payment, prints X or sends Z");
     console.log("PASS accounting UI at 1366/1024: invoices, deduplication, uncertainty, explicit RT discrepancy, refresh and VAT response envelope; no fiscal writes");

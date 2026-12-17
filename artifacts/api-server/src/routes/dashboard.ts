@@ -1,10 +1,10 @@
 import { Router } from "express";
-import { db, ordersTable, orderItemsTable, productsTable, tablesTable, paymentsTable, roomsTable, invoicesTable, customersTable } from "@workspace/db";
-import { eq, and, gte, lt, lte, desc, sql } from "drizzle-orm";
+import { db, ordersTable, orderItemsTable, productsTable, categoriesTable, tablesTable, paymentsTable, roomsTable, invoicesTable, customersTable, reservationsTable } from "@workspace/db";
+import { eq, and, gte, lt, lte, desc, ne, sql } from "drizzle-orm";
 import { loadReportData, accountingVatReport } from "../lib/fiscal-accounting";
 import { buildReportLedger, buildInvoicesReport, summarizeLedger, reportDay, reportDayStart } from "../lib/report-ledger";
 import { invoiceNumber } from "../lib/billing";
-import { GetInvoicesReportResponse } from "@workspace/api-zod";
+import { GetInvoicesReportResponse, GetSalesByCategoryResponse, GetSalesByHourResponse, GetDashboardAlertsResponse } from "@workspace/api-zod";
 
 const router = Router();
 const dayOffset = (days: number) => {
@@ -206,6 +206,105 @@ router.get("/invoices-report", async (req, res) => {
     toDate,
   );
   res.json(GetInvoicesReportResponse.parse(report));
+});
+
+// ── Vendite per categoria (solo ordini pagati, fuso italiano) ────────────────
+router.get("/sales-by-category", async (req, res) => {
+  const { from, to } = req.query as { from?: string; to?: string };
+  const isDate = (s?: string) => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
+  const conditions = [eq(ordersTable.status, "paid")];
+  if (isDate(from)) {
+    try { conditions.push(gte(ordersTable.createdAt, reportDayStart(from!))); }
+    catch { res.status(400).json({ error: "Data non valida" }); return; }
+  }
+  if (isDate(to)) {
+    try {
+      reportDayStart(to!);
+      const nextDay = new Date(`${to}T00:00:00Z`);
+      nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+      conditions.push(lt(ordersTable.createdAt, reportDayStart(nextDay.toISOString().slice(0, 10))));
+    } catch { res.status(400).json({ error: "Data non valida" }); return; }
+  }
+
+  const rows = await db
+    .select({
+      categoryId: productsTable.categoryId,
+      categoryName: sql<string>`COALESCE(MAX(${categoriesTable.name}), 'Senza categoria')`,
+      totalQuantity: sql<number>`SUM(${orderItemsTable.quantity})::int`,
+      totalRevenue: sql<string>`SUM(${orderItemsTable.subtotal}::numeric)::text`,
+    })
+    .from(orderItemsTable)
+    .innerJoin(ordersTable, eq(orderItemsTable.orderId, ordersTable.id))
+    .leftJoin(productsTable, eq(orderItemsTable.productId, productsTable.id))
+    .leftJoin(categoriesTable, eq(productsTable.categoryId, categoriesTable.id))
+    .where(and(...conditions))
+    .groupBy(productsTable.categoryId)
+    .orderBy(sql`SUM(${orderItemsTable.subtotal}::numeric) DESC`);
+
+  res.json(GetSalesByCategoryResponse.parse(rows.map(r => ({
+    categoryId: r.categoryId ?? null,
+    categoryName: r.categoryName,
+    totalQuantity: r.totalQuantity,
+    totalRevenue: parseFloat(r.totalRevenue ?? "0").toFixed(2),
+  }))));
+});
+
+// ── Fasce orarie di punta (solo ordini pagati, ora locale Europe/Rome) ───────
+router.get("/sales-by-hour", async (req, res) => {
+  const { from, to } = req.query as { from?: string; to?: string };
+  const isDate = (s?: string) => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
+  const conditions = [eq(ordersTable.status, "paid")];
+  if (isDate(from)) {
+    try { conditions.push(gte(ordersTable.createdAt, reportDayStart(from!))); }
+    catch { res.status(400).json({ error: "Data non valida" }); return; }
+  }
+  if (isDate(to)) {
+    try {
+      reportDayStart(to!);
+      const nextDay = new Date(`${to}T00:00:00Z`);
+      nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+      conditions.push(lt(ordersTable.createdAt, reportDayStart(nextDay.toISOString().slice(0, 10))));
+    } catch { res.status(400).json({ error: "Data non valida" }); return; }
+  }
+
+  const rows = await db
+    .select({
+      hour: sql<number>`EXTRACT(HOUR FROM (${ordersTable.createdAt} AT TIME ZONE 'Europe/Rome'))::int`,
+      orders: sql<number>`COUNT(*)::int`,
+      revenue: sql<string>`COALESCE(SUM(${ordersTable.total}::numeric), 0)::text`,
+    })
+    .from(ordersTable)
+    .where(and(...conditions))
+    .groupBy(sql`EXTRACT(HOUR FROM (${ordersTable.createdAt} AT TIME ZONE 'Europe/Rome'))::int`)
+    .orderBy(sql`1`);
+
+  const byHour = new Map(rows.map(r => [r.hour, r]));
+  const result = Array.from({ length: 24 }, (_, hour) => {
+    const row = byHour.get(hour);
+    return {
+      hour,
+      orders: row?.orders ?? 0,
+      revenue: parseFloat(row?.revenue ?? "0").toFixed(2),
+    };
+  });
+  res.json(GetSalesByHourResponse.parse(result));
+});
+
+// ── Avvisi operativi leggeri per Dashboard e Cassa ───────────────────────────
+router.get("/alerts", async (_req, res) => {
+  const todayStr = reportDay(new Date());
+  const [draftInv, openSosp, pendingRes, todayRes] = await Promise.all([
+    db.select({ count: sql<number>`COUNT(*)::int` }).from(invoicesTable).where(eq(invoicesTable.stato, "bozza")),
+    db.select({ count: sql<number>`COUNT(*)::int` }).from(ordersTable).where(and(eq(ordersTable.sospeso, true), eq(ordersTable.status, "open"))),
+    db.select({ count: sql<number>`COUNT(*)::int` }).from(reservationsTable).where(eq(reservationsTable.status, "pending")),
+    db.select({ count: sql<number>`COUNT(*)::int` }).from(reservationsTable).where(and(eq(reservationsTable.date, todayStr), ne(reservationsTable.status, "cancelled"))),
+  ]);
+  res.json(GetDashboardAlertsResponse.parse({
+    draftInvoices: draftInv[0]?.count ?? 0,
+    openSospesi: openSosp[0]?.count ?? 0,
+    pendingReservations: pendingRes[0]?.count ?? 0,
+    todayReservations: todayRes[0]?.count ?? 0,
+  }));
 });
 
 // ── Alias per /api/fiscal/iva-report (compat: /api/dashboard/iva-report) ──

@@ -739,6 +739,49 @@ export const GetInvoicesReportResponse = zod.object({
 });
 
 /**
+ * @summary Paid order sales grouped by category
+ */
+export const GetSalesByCategoryQueryParams = zod.object({
+  from: zod.coerce.string().optional(),
+  to: zod.coerce.string().optional(),
+});
+
+export const GetSalesByCategoryResponseItem = zod.object({
+  categoryId: zod.number().nullable(),
+  categoryName: zod.string(),
+  totalQuantity: zod.number(),
+  totalRevenue: zod.string(),
+});
+export const GetSalesByCategoryResponse = zod.array(
+  GetSalesByCategoryResponseItem,
+);
+
+/**
+ * @summary Paid order sales grouped by Italian hour of day
+ */
+export const GetSalesByHourQueryParams = zod.object({
+  from: zod.coerce.string().optional(),
+  to: zod.coerce.string().optional(),
+});
+
+export const GetSalesByHourResponseItem = zod.object({
+  hour: zod.number(),
+  orders: zod.number(),
+  revenue: zod.string(),
+});
+export const GetSalesByHourResponse = zod.array(GetSalesByHourResponseItem);
+
+/**
+ * @summary Lightweight operational alerts for dashboard
+ */
+export const GetDashboardAlertsResponse = zod.object({
+  draftInvoices: zod.number(),
+  openSospesi: zod.number(),
+  pendingReservations: zod.number(),
+  todayReservations: zod.number(),
+});
+
+/**
  * @summary Current status of all tables with active order info
  */
 export const GetTablesStatusResponseItem = zod.object({
