@@ -10,7 +10,7 @@ export async function loadReportData(): Promise<ReportData> {
       annullatoAt: receipts.annullatoAt, printerSerial: receipts.printerSerial }).from(receipts),
     db.select({ id: invoices.id, orderId: invoices.orderId, totale: invoices.totale, iva: invoices.iva,
       createdAt: invoices.createdAt, issuedAt: invoices.issuedAt, stato: invoices.stato, tipoDocumento: invoices.tipoDocumento }).from(invoices),
-    db.select({ orderId: payments.orderId, amount: payments.amount, method: payments.method,
+    db.select({ orderId: payments.orderId, amount: payments.amount, change: payments.change, method: payments.method,
       operationId: payments.operationId, createdAt: payments.createdAt }).from(payments),
   ]);
   return { receipts: r, invoices: i, payments: p };

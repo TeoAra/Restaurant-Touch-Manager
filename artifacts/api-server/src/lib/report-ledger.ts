@@ -9,7 +9,7 @@ type Invoice = {
   id: number; orderId: number | null; totale: string; iva: string; createdAt: Moment;
   issuedAt?: Moment | null; stato: string; tipoDocumento: string;
 };
-type Payment = { orderId: number; amount: string; method: string; operationId: string | null; createdAt: Moment };
+type Payment = { orderId: number; amount: string; change?: string | null; method: string; operationId: string | null; createdAt: Moment };
 export type ReportData = { receipts: Receipt[]; invoices: Invoice[]; payments: Payment[] };
 export const reportDay = (at: Moment) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome",
   year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(at));
@@ -30,6 +30,8 @@ const minor = (value: string) => {
 const money = (value: number) => (value / 100).toFixed(2);
 const time = (value: Moment) => new Date(value).getTime();
 const proven = (status: string) => status === "confirmed" || status === "issued";
+// Cash payments store tendered amount in `amount` and returned change in `change`.
+const netPayment = (p: Payment) => Math.max(0, minor(p.amount) - (p.change != null && p.change !== "" ? minor(p.change) : 0));
 
 export function buildReportLedger(data: ReportData) {
   const entries: { at: number; rt: number; invoice: number; overlap: number; revenue: number; iva: number; draft: number }[] = [];
@@ -90,7 +92,7 @@ export function summarizeLedger(data: ReportData, from: Date | null, to: Date) {
   const methods = new Map<string, number>();
   for (const p of payments) {
     const method = ({ contanti: "cash", bancomat: "card", carta: "card" } as Record<string, string>)[p.method] ?? p.method;
-    methods.set(method, (methods.get(method) ?? 0) + minor(p.amount));
+    methods.set(method, (methods.get(method) ?? 0) + netPayment(p));
   }
   const uncertain = receipts.filter(r => !proven(r.emissionStatus) && r.emissionStatus !== "legacy" && !r.annullato);
   const legacy = receipts.filter(r => r.emissionStatus === "legacy" && !r.annullato);
@@ -101,7 +103,7 @@ export function summarizeLedger(data: ReportData, from: Date | null, to: Date) {
     receiptsCount: receipts.filter(r => proven(r.emissionStatus) && !r.annullato).length,
     uncertainTotal: money(uncertain.reduce((s, r) => s + minor(r.importo), 0)), uncertainCount: uncertain.length,
     legacyTotal: money(legacy.reduce((s, r) => s + minor(r.importo), 0)),
-    paymentsTotal: money(payments.reduce((s, p) => s + minor(p.amount), 0)),
+    paymentsTotal: money(payments.reduce((s, p) => s + netPayment(p), 0)),
     methods: [...methods].map(([method, amount]) => ({ method, amount: money(amount) })),
     historicalInvoiceDates: data.invoices.some(inv => inv.stato === "emessa" && !inv.issuedAt && inside(inv.createdAt)),
   };

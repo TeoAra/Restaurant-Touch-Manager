@@ -96,3 +96,18 @@ test("VAT management totals use the same invoice and RT ledger, with no duplicat
   assert.equal(rows.reduce((s, r) => s + Number(r.totale), 0).toFixed(2), "50.00");
   assert.equal(rows.reduce((s, r) => s + Number(r.iva), 0).toFixed(2), "4.55");
 });
+test("cash payments with change count net collected cash, not tendered banknote amount", () => {
+  const result = summary({
+    receipts: [receipt({ importo: "12.50", iva: "1.14" })],
+    payments: [
+      { orderId: 1, amount: "20.00", change: "7.50", method: "cash", operationId: null, createdAt: moment("22:00") },
+      { orderId: 2, amount: "10.00", change: null, method: "card", operationId: null, createdAt: moment("22:05") },
+    ],
+  });
+  assert.equal(result.rtRecorded, "12.50");
+  assert.equal(result.paymentsTotal, "22.50");
+  assert.deepEqual(result.methods, [
+    { method: "cash", amount: "12.50" },
+    { method: "card", amount: "10.00" },
+  ]);
+});

@@ -51,22 +51,27 @@ export default function PaymentsPage() {
     });
   }, [payments, method, from, to]);
 
-  const total = filtered.reduce((sum, p) => sum + parseFloat(p.amount), 0);
+  const netAmount = (p: { amount: string; change?: string | null }) =>
+    Math.max(0, parseFloat(p.amount) - (p.change ? parseFloat(p.change) : 0));
+
+  const total = filtered.reduce((sum, p) => sum + netAmount(p), 0);
 
   const exportCsv = () => {
     downloadCsv(
       `pagamenti${from ? `_${from}` : ""}${to ? `_${to}` : ""}.csv`,
-      ["Data", "Ora", "Tavolo/Ordine", "Metodo", "Importo", "Resto"],
+      ["Data", "Ora", "Tavolo/Ordine", "Metodo", "Incassato", "Ricevuto", "Resto"],
       filtered.map(p => {
         const order = orderMap.get(p.orderId);
         const d = new Date(p.createdAt);
+        const hasChange = p.change && parseFloat(p.change) > 0;
         return [
           d.toLocaleDateString("it-IT"),
           d.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }),
           order?.tableName ?? (order ? "Asporto" : `Ordine #${p.orderId}`),
           methodLabel[p.method] ?? p.method,
+          itNum(netAmount(p).toFixed(2)),
           itNum(p.amount),
-          p.change && parseFloat(p.change) > 0 ? itNum(p.change) : "",
+          hasChange ? itNum(p.change!) : "",
         ];
       }),
     );
@@ -158,9 +163,9 @@ export default function PaymentsPage() {
                   </div>
                 </div>
                 <div className="text-right shrink-0">
-                  <div className="font-bold text-primary">€ {p.amount}</div>
+                  <div className="font-bold text-primary">€ {netAmount(p).toFixed(2)}</div>
                   {p.change && parseFloat(p.change) > 0 && (
-                    <div className="text-xs text-muted-foreground">Resto: € {p.change}</div>
+                    <div className="text-xs text-muted-foreground">Ricevuto: € {p.amount} · Resto: € {p.change}</div>
                   )}
                 </div>
               </div>
