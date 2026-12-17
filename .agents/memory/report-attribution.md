@@ -18,3 +18,11 @@ Le statistiche dei prodotti e i conteggi degli ordini devono riferirsi a `orders
 **Why:** articoli aggiunti dopo la creazione della comanda possono falsare il periodo; contare ordini aperti o cancellati gonfia le vendite per prodotto.
 
 **How to apply:** mantenere esplicita in interfaccia la differenza tra data dell'ordine per i prodotti e data di incasso/emissione per i totali finanziari.
+
+## Grafici giornalieri e chiusure Z dopo mezzanotte
+
+Le serie giornaliere della Dashboard (ultimi 7 giorni, confronto vs ieri) e dei Report devono attribuire vendite e ordini al giorno operativo della **chiusura Z reale**, mai alla mezzanotte di calendario. Le chiusure e gli incassi tra le 00:00 e le 05:59 (ora italiana) appartengono al turno della sera precedente; una Z eseguita in ritardo il pomeriggio successivo prima dell'apertura resta attribuita al turno delle sue vendite.
+
+**Why:** un locale aperto oltre la mezzanotte chiude la Z alle 01:00–03:00 del giorno seguente; tagliando a mezzanotte, un giorno di chiusura (es. mercoledì) mostrava incassi della serata precedente.
+
+**How to apply:** usare sempre i confini delle chiusure Z confermate per raggruppare i giorni di Dashboard e Report.

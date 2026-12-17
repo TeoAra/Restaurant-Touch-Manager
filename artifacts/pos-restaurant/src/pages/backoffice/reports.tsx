@@ -472,7 +472,10 @@ export default function ReportsPage() {
               {/* Sales chart */}
               <div className="bg-card border border-border rounded-xl p-5">
                 <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
-                  <h3 className="font-bold text-foreground">Vendite ultimi {rangeDays} giorni</h3>
+                  <div>
+                    <h3 className="font-bold text-foreground">Vendite ultimi {rangeDays} giorni</h3>
+                    <p className="text-xs text-muted-foreground">Attribuzione per chiusura Z reale (gli incassi dopo mezzanotte restano sul turno della sera)</p>
+                  </div>
                   <div className="flex items-center gap-2">
                     <div className="flex rounded-lg border border-border overflow-hidden">
                       {RANGE_OPTIONS.map(d => (

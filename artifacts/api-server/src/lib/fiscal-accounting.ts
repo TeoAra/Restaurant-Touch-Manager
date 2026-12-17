@@ -16,11 +16,22 @@ export async function loadReportData(): Promise<ReportData> {
   return { receipts: r, invoices: i, payments: p };
 }
 
-export async function fiscalAccounting(serial?: string) {
-  const reports = await db.select().from(fiscalReportsTable).where(and(
-    eq(fiscalReportsTable.type, "Z"), eq(fiscalReportsTable.status, "confirmed"),
+export async function loadConfirmedClosures(serial?: string) {
+  return db.select({
+    id: fiscalReportsTable.id,
+    createdAt: fiscalReportsTable.createdAt,
+    response: fiscalReportsTable.response,
+    numeroChiusura: fiscalReportsTable.numeroChiusura,
+    printerSerial: fiscalReportsTable.printerSerial,
+  }).from(fiscalReportsTable).where(and(
+    eq(fiscalReportsTable.type, "Z"),
+    eq(fiscalReportsTable.status, "confirmed"),
     serial ? eq(fiscalReportsTable.printerSerial, serial) : undefined,
   )).orderBy(desc(fiscalReportsTable.createdAt));
+}
+
+export async function fiscalAccounting(serial?: string) {
+  const reports = await loadConfirmedClosures(serial);
   const last = reports.sort((a, b) => closureBoundary(b).getTime() - closureBoundary(a).getTime())[0];
   const to = new Date();
   const data = await loadReportData();

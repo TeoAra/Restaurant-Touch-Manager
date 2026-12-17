@@ -13,6 +13,19 @@ type Payment = { orderId: number; amount: string; change?: string | null; method
 export type ReportData = { receipts: Receipt[]; invoices: Invoice[]; payments: Payment[] };
 export const reportDay = (at: Moment) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome",
   year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(at));
+const reportHour = (at: Moment) => Number(new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Europe/Rome", hour: "2-digit", hourCycle: "h23",
+}).format(new Date(at)));
+const prevCalendarDay = (day: string) => {
+  const d = new Date(`${day}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+};
+/** Hospitality business day: 00:00–05:59 Europe/Rome belongs to the previous evening's service. */
+export const businessDay = (at: Moment) => {
+  const day = reportDay(at);
+  return reportHour(at) < 6 ? prevCalendarDay(day) : day;
+};
 export function reportDayStart(day: string): Date {
   const utc = new Date(`${day}T00:00:00Z`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(utc.getTime()) || utc.toISOString().slice(0, 10) !== day) {
@@ -133,6 +146,90 @@ export function closureBoundary(report: { createdAt: Moment; response: string | 
   const value = evidence?.accounting?.to;
   const date = value ? new Date(value) : new Date(report.createdAt);
   return Number.isFinite(date.getTime()) ? date : new Date(report.createdAt);
+}
+
+export type ClosureRecord = { createdAt: Moment; response: string | null };
+
+/**
+ * Attribute sales and paid orders to real Z-closure business days so sales made
+ * after midnight before the Z closure stay on the evening they started, and a
+ * closed day after that Z closure shows € 0.00.
+ */
+export function buildSalesByClosureDay(
+  data: ReportData,
+  closures: ClosureRecord[],
+  orders: { createdAt: Moment }[],
+  dayList: string[],
+  now: Date = new Date(),
+) {
+  const nowMs = now.getTime();
+  const boundaries = closures
+    .map(c => closureBoundary(c).getTime())
+    .filter(ms => Number.isFinite(ms) && ms <= nowMs)
+    .sort((a, b) => a - b)
+    .filter((ms, i, arr) => i === 0 || ms > arr[i - 1]);
+
+  const entries = buildReportLedger(data).filter(e => e.at < nowMs);
+
+  // Bucket index: 0..boundaries.length-1 are closed Z shifts; boundaries.length is the open shift.
+  const bucketFor = (ms: number) => {
+    let lo = 0;
+    let hi = boundaries.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (ms < boundaries[mid]) hi = mid;
+      else lo = mid + 1;
+    }
+    return lo;
+  };
+
+  // Determine the business day of each closed Z shift.
+  const shiftLastEntry = new Map<number, number>();
+  for (const e of entries) {
+    const b = bucketFor(e.at);
+    if (b < boundaries.length) {
+      const prev = shiftLastEntry.get(b);
+      if (prev == null || e.at > prev) shiftLastEntry.set(b, e.at);
+    }
+  }
+  const shiftDay = (bucket: number, fallbackMs: number) => {
+    if (bucket >= boundaries.length) return businessDay(new Date(fallbackMs));
+    const closeMs = boundaries[bucket];
+    const closeDay = businessDay(new Date(closeMs));
+    // If Z was run late (e.g. next afternoon before opening) while all sales in the
+    // shift belonged to an earlier business day, keep them on that earlier business day.
+    const lastMs = shiftLastEntry.get(bucket);
+    if (lastMs != null) {
+      const lastDay = businessDay(new Date(lastMs));
+      if (lastDay < closeDay) return lastDay;
+    }
+    return closeDay;
+  };
+
+  const byDay = new Map<string, { revenueCents: number; orders: number }>();
+  for (const e of entries) {
+    const day = shiftDay(bucketFor(e.at), e.at);
+    const cur = byDay.get(day) ?? { revenueCents: 0, orders: 0 };
+    cur.revenueCents += e.revenue;
+    byDay.set(day, cur);
+  }
+  for (const o of orders) {
+    const ms = time(o.createdAt);
+    if (ms >= nowMs) continue;
+    const day = shiftDay(bucketFor(ms), ms);
+    const cur = byDay.get(day) ?? { revenueCents: 0, orders: 0 };
+    cur.orders += 1;
+    byDay.set(day, cur);
+  }
+
+  return dayList.map(date => {
+    const cur = byDay.get(date) ?? { revenueCents: 0, orders: 0 };
+    return {
+      date,
+      revenue: money(cur.revenueCents),
+      orders: cur.orders,
+    };
+  });
 }
 
 const normalizeMethod = (method: string) =>

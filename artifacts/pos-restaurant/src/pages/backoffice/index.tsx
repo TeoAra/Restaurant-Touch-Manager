@@ -249,7 +249,7 @@ export default function BackOfficeIndex() {
         {spark.length > 0 && spark.some(s => s.revenue > 0) && (
           <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
             <div className="flex items-center justify-between mb-2">
-              <div className="text-xs font-semibold text-slate-600">Vendite ultimi 7 giorni · RT e fatture</div>
+              <div className="text-xs font-semibold text-slate-600">Vendite ultimi 7 giorni · per chiusura Z (RT e fatture)</div>
               <Link href="/backoffice/reports">
                 <span className="text-xs font-semibold text-slate-700 hover:text-slate-950 cursor-pointer">Vedi dettagli →</span>
               </Link>

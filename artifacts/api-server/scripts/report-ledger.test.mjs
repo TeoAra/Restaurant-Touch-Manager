@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildReportLedger, buildInvoicesReport, summarizeLedger, closureBoundary, reportDay, reportDayStart, vatLedgerReport } from "../src/lib/report-ledger.ts";
+import { buildReportLedger, buildInvoicesReport, buildSalesByClosureDay, summarizeLedger, closureBoundary, reportDay, reportDayStart, vatLedgerReport } from "../src/lib/report-ledger.ts";
 
 const moment = (hour, day = "2026-11-15") => `${day}T${hour}:00.000Z`;
 const receipt = (patch = {}) => ({ id: 1, orderId: 1, importo: "30.00", iva: "2.73",
@@ -141,4 +141,46 @@ test("invoices report shows emission status and payment method for a chosen day,
   assert.equal(byId[11].paidAmount, "30.00");
   assert.equal(byId[12].emessa, true);
   assert.deepEqual(byId[12].paymentMethods, []);
+});
+
+test("sales by closure day keeps after-midnight sales on Tuesday's Z closure and leaves closed Wednesday at 0.00", () => {
+  // Europe/Rome in December is UTC+1:
+  // Tuesday 2026-12-15 21:00 local = 20:00Z
+  // Wednesday 2026-12-16 01:30 local = 00:30Z (€218 after midnight!)
+  // Wednesday 2026-12-16 02:30 local = 01:30Z (Z closure for Tuesday service)
+  // Wednesday: pub closed all day. Thursday 2026-12-17 19:00 local = 18:00Z (€100 open shift)
+  const data = {
+    receipts: [
+      receipt({ id: 1, orderId: 1, importo: "400.00", iva: "36.36", createdAt: "2026-12-15T20:00:00.000Z" }),
+      receipt({ id: 2, orderId: 2, importo: "218.00", iva: "19.82", createdAt: "2026-12-16T00:30:00.000Z" }),
+      receipt({ id: 3, orderId: 3, importo: "100.00", iva: "9.09", createdAt: "2026-12-17T18:00:00.000Z" }),
+    ],
+    invoices: [],
+    payments: [],
+  };
+  const closures = [
+    { createdAt: "2026-12-16T01:30:00.000Z", response: JSON.stringify({ accounting: { to: "2026-12-16T01:30:00.000Z" } }) },
+  ];
+  const orders = [
+    { createdAt: "2026-12-15T20:00:00.000Z" },
+    { createdAt: "2026-12-16T00:30:00.000Z" },
+    { createdAt: "2026-12-17T18:00:00.000Z" },
+  ];
+  const days = buildSalesByClosureDay(data, closures, orders, ["2026-12-15", "2026-12-16", "2026-12-17"], new Date("2026-12-17T20:00:00.000Z"));
+  assert.deepEqual(days, [
+    { date: "2026-12-15", revenue: "618.00", orders: 2 },
+    { date: "2026-12-16", revenue: "0.00", orders: 0 },
+    { date: "2026-12-17", revenue: "100.00", orders: 1 },
+  ]);
+
+  // Even if the owner forgot to run Z on Tuesday night and ran Z on Wednesday at 17:00 local before opening:
+  const lateClosure = [
+    { createdAt: "2026-12-16T16:00:00.000Z", response: JSON.stringify({ accounting: { to: "2026-12-16T16:00:00.000Z" } }) },
+  ];
+  const lateDays = buildSalesByClosureDay(data, lateClosure, orders, ["2026-12-15", "2026-12-16", "2026-12-17"], new Date("2026-12-17T20:00:00.000Z"));
+  assert.deepEqual(lateDays, [
+    { date: "2026-12-15", revenue: "618.00", orders: 2 },
+    { date: "2026-12-16", revenue: "0.00", orders: 0 },
+    { date: "2026-12-17", revenue: "100.00", orders: 1 },
+  ]);
 });

@@ -1,60 +1,56 @@
 import { Router } from "express";
 import { db, ordersTable, orderItemsTable, productsTable, categoriesTable, tablesTable, paymentsTable, roomsTable, invoicesTable, customersTable, reservationsTable } from "@workspace/db";
 import { eq, and, gte, lt, lte, desc, ne, sql } from "drizzle-orm";
-import { loadReportData, accountingVatReport } from "../lib/fiscal-accounting";
-import { buildReportLedger, buildInvoicesReport, summarizeLedger, reportDay, reportDayStart } from "../lib/report-ledger";
+import { loadReportData, loadConfirmedClosures, accountingVatReport } from "../lib/fiscal-accounting";
+import { buildSalesByClosureDay, buildInvoicesReport, businessDay, reportDay, reportDayStart } from "../lib/report-ledger";
 import { invoiceNumber } from "../lib/billing";
 import { GetInvoicesReportResponse, GetSalesByCategoryResponse, GetSalesByHourResponse, GetDashboardAlertsResponse } from "@workspace/api-zod";
 
 const router = Router();
-const dayOffset = (days: number) => {
-  const date = new Date(`${reportDay(new Date())}T12:00:00Z`);
+const dayOffset = (days: number, baseDay: string = businessDay(new Date())) => {
+  const date = new Date(`${baseDay}T12:00:00Z`);
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
 };
 
-router.get("/summary", async (req, res) => {
-  const today = reportDayStart(dayOffset(0));
-  const yesterday = reportDayStart(dayOffset(-1));
-  // Stesso giorno della settimana scorsa (es. giovedì vs giovedì scorso)
-  const lastWeekStart = reportDayStart(dayOffset(-7));
-  const lastWeekEnd = reportDayStart(dayOffset(-6));
+router.get("/summary", async (_req, res) => {
+  const now = new Date();
+  const todayStr = businessDay(now);
+  const yesterdayStr = dayOffset(-1, todayStr);
+  const lastWeekStr = dayOffset(-7, todayStr);
+  // Margine di +1 giorno indietro per includere ordini di chiusure a cavallo di mezzanotte
+  const queryStart = reportDayStart(dayOffset(-8, todayStr));
 
-  // Carichiamo solo gli ordini pagati degli ultimi 8 giorni (basta per oggi/ieri/settimana scorsa)
-  const paidOrders = await db.select().from(ordersTable)
-    .where(and(gte(ordersTable.createdAt, lastWeekStart), eq(ordersTable.status, "paid")));
-  const openOrdersList = await db.select().from(ordersTable).where(eq(ordersTable.status, "open"));
+  const [paidOrders, openOrdersList, accounting, closures, tables] = await Promise.all([
+    db.select({ createdAt: ordersTable.createdAt }).from(ordersTable)
+      .where(and(gte(ordersTable.createdAt, queryStart), eq(ordersTable.status, "paid"))),
+    db.select({ id: ordersTable.id }).from(ordersTable).where(eq(ordersTable.status, "open")),
+    loadReportData(),
+    loadConfirmedClosures(),
+    db.select({ status: tablesTable.status }).from(tablesTable),
+  ]);
 
-  const todayOrders = paidOrders.filter(o => new Date(o.createdAt) >= today);
-  const yesterdayOrders = paidOrders.filter(o => {
-    const d = new Date(o.createdAt);
-    return d >= yesterday && d < today;
-  });
-  const lastWeekOrders = paidOrders.filter(o => {
-    const d = new Date(o.createdAt);
-    return d >= lastWeekStart && d < lastWeekEnd;
-  });
+  const series = buildSalesByClosureDay(accounting, closures, paidOrders, [lastWeekStr, yesterdayStr, todayStr], now);
+  const byDay = new Map(series.map(s => [s.date, s]));
+  const todayRow = byDay.get(todayStr) ?? { revenue: "0.00", orders: 0 };
+  const yesterdayRow = byDay.get(yesterdayStr) ?? { revenue: "0.00", orders: 0 };
+  const lastWeekRow = byDay.get(lastWeekStr) ?? { revenue: "0.00", orders: 0 };
 
-  const accounting = await loadReportData();
-  const end = new Date();
-  const revenue = (from: Date, to: Date) => Number(summarizeLedger(accounting, from, to).total);
-  const todayRevenue = revenue(today, end);
-  const avgOrderValue = todayOrders.length > 0 ? todayRevenue / todayOrders.length : 0;
-
-  const tables = await db.select().from(tablesTable);
+  const todayRevenueNum = parseFloat(todayRow.revenue);
+  const avgOrderValue = todayRow.orders > 0 ? todayRevenueNum / todayRow.orders : 0;
   const occupiedTables = tables.filter(t => t.status === "occupied").length;
 
   res.json({
-    todayRevenue: todayRevenue.toFixed(2),
-    todayOrders: todayOrders.length,
+    todayRevenue: todayRow.revenue,
+    todayOrders: todayRow.orders,
     openOrders: openOrdersList.length,
     occupiedTables,
     totalTables: tables.length,
     avgOrderValue: avgOrderValue.toFixed(2),
-    yesterdayRevenue: revenue(yesterday, today).toFixed(2),
-    yesterdayOrders: yesterdayOrders.length,
-    lastWeekRevenue: revenue(lastWeekStart, lastWeekEnd).toFixed(2),
-    lastWeekOrders: lastWeekOrders.length,
+    yesterdayRevenue: yesterdayRow.revenue,
+    yesterdayOrders: yesterdayRow.orders,
+    lastWeekRevenue: lastWeekRow.revenue,
+    lastWeekOrders: lastWeekRow.orders,
   });
 });
 
@@ -63,40 +59,20 @@ router.get("/sales-by-day", async (req, res) => {
   const daysRaw = parseInt(String(req.query.days ?? "30"), 10);
   const days = isNaN(daysRaw) ? 30 : Math.min(365, Math.max(1, daysRaw));
 
-  const rangeStart = reportDayStart(dayOffset(-(days - 1)));
+  const now = new Date();
+  const todayStr = businessDay(now);
+  const dayList: string[] = [];
+  for (let i = days - 1; i >= 0; i--) dayList.push(dayOffset(-i, todayStr));
+  const queryStart = reportDayStart(dayOffset(-days, todayStr));
 
-  const orders = await db.select().from(ordersTable)
-    .where(and(gte(ordersTable.createdAt, rangeStart), eq(ordersTable.status, "paid")));
+  const [orders, accounting, closures] = await Promise.all([
+    db.select({ createdAt: ordersTable.createdAt }).from(ordersTable)
+      .where(and(gte(ordersTable.createdAt, queryStart), eq(ordersTable.status, "paid"))),
+    loadReportData(),
+    loadConfirmedClosures(),
+  ]);
 
-  const byDay = new Map<string, { revenue: number; orders: number }>();
-  for (const order of orders) {
-    const date = reportDay(order.createdAt);
-    const existing = byDay.get(date) ?? { revenue: 0, orders: 0 };
-    byDay.set(date, {
-      revenue: existing.revenue,
-      orders: existing.orders + 1,
-    });
-  }
-  for (const entry of buildReportLedger(await loadReportData())) {
-    if (entry.at < rangeStart.getTime() || entry.at >= Date.now()) continue;
-    const date = reportDay(new Date(entry.at));
-    const existing = byDay.get(date) ?? { revenue: 0, orders: 0 };
-    byDay.set(date, { ...existing, revenue: existing.revenue + entry.revenue / 100 });
-  }
-
-  // Riempi tutti i giorni del periodo richiesto
-  const result = [];
-  for (let i = days - 1; i >= 0; i--) {
-    const dateStr = dayOffset(-i);
-    const data = byDay.get(dateStr) ?? { revenue: 0, orders: 0 };
-    result.push({
-      date: dateStr,
-      revenue: data.revenue.toFixed(2),
-      orders: data.orders,
-    });
-  }
-
-  res.json(result);
+  res.json(buildSalesByClosureDay(accounting, closures, orders, dayList, now));
 });
 
 router.get("/top-products", async (req, res) => {
