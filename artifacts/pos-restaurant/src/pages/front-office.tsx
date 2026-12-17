@@ -646,13 +646,14 @@ function TableMapPanel({ tablesStatus, selectedTableId, onTableClick, onBack }: 
     if (activeRoom.id !== null) return tableRoomId(t) === activeRoom.id;
     return t.roomName === activeRoom.name;
   });
-  // Ingombro comune a TUTTE le sale: stessa tela e stessa scala passando da una sala all'altra.
-  // Per ogni elemento: box ruotato+scalato attorno al centro, +5% selezione, ring e ombra.
+  const isMobileMap = containerSize.w > 0 && containerSize.w <= 760;
+  // Su desktop ingombro comune a tutte le sale; su mobile ingombro della sala attiva
+  // così tutta la sala è sempre visibile per intero e più grande possibile senza tagli.
   const mapExtent = useMemo(() => {
     const M = 14;
-    // Fit the shared occupied extent, not an arbitrary empty grid that shrinks touch targets.
-    let x0 = 0, y0 = 0, x1 = CELL, y1 = CELL;
-    for (const t of tablesStatus) {
+    const source = isMobileMap && filtered.length > 0 ? filtered : tablesStatus;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const t of source) {
       const { w, h } = getElementSize(t);
       const bw = w * CELL - 8, bh = h * CELL - 8;
       const sc = (t.sizeScale && t.sizeScale > 0 ? t.sizeScale : 1) * 1.05;
@@ -665,16 +666,13 @@ function TableMapPanel({ tablesStatus, selectedTableId, onTableClick, onBack }: 
       x0 = Math.min(x0, cx - hw); x1 = Math.max(x1, cx + hw);
       y0 = Math.min(y0, cy - hh); y1 = Math.max(y1, cy + hh);
     }
+    if (!Number.isFinite(x0)) { x0 = 0; y0 = 0; x1 = CELL; y1 = CELL; }
+    if (!isMobileMap) { x0 = Math.min(0, x0); y0 = Math.min(0, y0); }
     return { offX: -x0, offY: -y0, w: Math.ceil(x1 - x0), h: Math.ceil(y1 - y0) };
-  }, [tablesStatus]);
-  // Su desktop adatta larghezza E altezza (mai oltre 1); su mobile verticale riempie l'altezza disponibile eliminando le bande grigie.
-  const isMobilePortrait = containerSize.w > 0 && containerSize.w <= 760 && containerSize.h > containerSize.w;
-  const fitW = containerSize.w > 0 ? containerSize.w / mapExtent.w : 1;
-  const fitH = containerSize.h > 0 ? containerSize.h / mapExtent.h : 1;
-  const fitScale = containerSize.w > 0 && containerSize.h > 0 ? Math.min(fitW, fitH) : 1;
-  const scale = isMobilePortrait
-    ? Math.max(Number.EPSILON, Math.min(Math.max(fitW, fitH), 1.35))
-    : Math.max(Number.EPSILON, Math.min(fitScale, 1));
+  }, [isMobileMap, filtered, tablesStatus]);
+  // Adatta sempre larghezza E altezza (mai oltre 1, tutta la sala visibile senza tagli).
+  const fitScale = containerSize.w > 0 && containerSize.h > 0 ? Math.min(containerSize.w / mapExtent.w, containerSize.h / mapExtent.h) : 1;
+  const scale = Math.max(Number.EPSILON, Math.min(fitScale, 1));
   const freeCount = filtered.filter(t => t.elementType !== "table" ? false : t.status === "free").length;
   const occupiedCount = filtered.filter(t => t.elementType !== "table" ? false : t.status === "occupied").length;
 
@@ -792,10 +790,8 @@ function TableMapPanel({ tablesStatus, selectedTableId, onTableClick, onBack }: 
       <div
         ref={containerRef}
         className={cn(
-          "flex-1 min-h-0 relative flex",
-          isMobilePortrait
-            ? "overflow-auto bg-[#f8fafc] items-start justify-start p-1"
-            : "overflow-hidden bg-[#f4f6fa] items-center justify-center"
+          "flex-1 min-h-0 overflow-hidden relative flex items-center justify-center",
+          isMobileMap ? "bg-[#f8fafc]" : "bg-[#f4f6fa]"
         )}
         data-testid="map-viewport"
       >

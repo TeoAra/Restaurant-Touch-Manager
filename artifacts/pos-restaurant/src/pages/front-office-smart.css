@@ -497,8 +497,11 @@
 @media (max-width: 760px) {
   .pos-smart-live {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 46px minmax(0, 1fr) auto calc(52px + env(safe-area-inset-bottom));
+    grid-template-rows: 46px minmax(0, 1fr) auto calc(54px + max(20px, env(safe-area-inset-bottom)));
     grid-template-areas: "header" "main" "control" "nav";
+  }
+  .pos-mobile-nav {
+    padding-bottom: max(20px, env(safe-area-inset-bottom)) !important;
   }
   .pos-smart-header { padding: 4px 10px; gap: 0 8px; flex-wrap: nowrap; }
   .pos-smart-brand { font-size: 15px; }
@@ -557,7 +560,7 @@
 
   /* Barra bassa del conto su mobile: Annulla ordine + Invia in cucina */
   .pos-view-menu .pos-control-panel { display: none !important; }
-  .pos-view-menu.pos-smart-live { grid-template-rows: 46px minmax(0, 1fr) 0 calc(52px + env(safe-area-inset-bottom)); }
+  .pos-view-menu.pos-smart-live { grid-template-rows: 46px minmax(0, 1fr) 0 calc(54px + max(20px, env(safe-area-inset-bottom))); }
   .pos-control-panel { border-left: 0; border-top: 1px solid var(--pos-line); max-height: none; }
   .pos-control-panel > .pos-keypad-dock { display: none !important; }
   .pos-control-panel .pos-order-actions { grid-template-columns: auto 1fr; gap: 6px; padding: 6px 8px; }
