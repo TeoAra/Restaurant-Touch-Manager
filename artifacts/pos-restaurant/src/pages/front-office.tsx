@@ -2807,7 +2807,23 @@ function SplitBillDialog({ open, onClose, items, onPay, coverPrice, coverCount, 
   );
 }
 
-// ─── Item Edit Dialog (solo modifica prezzo) ──────────────────────────────────
+function focusMobileField(el: HTMLElement) {
+  const align = () => {
+    window.scrollTo(0, 0);
+    el.scrollIntoView({ block: "center", inline: "nearest", behavior: "smooth" });
+  };
+  requestAnimationFrame(align);
+  const timer = window.setTimeout(align, 280);
+  const vv = window.visualViewport;
+  if (vv) {
+    const onResize = () => { align(); };
+    vv.addEventListener("resize", onResize, { once: true });
+    window.setTimeout(() => vv.removeEventListener("resize", onResize), 600);
+  }
+  return () => window.clearTimeout(timer);
+}
+
+// ─── Item Edit Dialog (default su modifica prezzo) ───────────────────────────
 type EditableItem = { id: number; productName: string; quantity: number; unitPrice: string; notes?: string | null; status: string };
 
 function ItemEditDialog({ open, onClose, item, onSave, priceLocked }: {
@@ -2822,6 +2838,7 @@ function ItemEditDialog({ open, onClose, item, onSave, priceLocked }: {
       open={open}
       title={`Modifica riga: ${item.productName}`}
       subtitle={item.status === "sent" ? "Riga già inviata in cucina" : undefined}
+      initialKey="unitPrice"
       fields={[
         { key: "quantity", label: "Quantità", value: String(item.quantity), decimals: 0, min: 1, max: 999 },
         { key: "unitPrice", label: "Prezzo unitario", prefix: "€", value: parseFloat(item.unitPrice).toFixed(2), decimals: 2, min: 0, max: 99999, locked: priceLocked },
@@ -4995,33 +5012,34 @@ export default function FrontOffice() {
                   )}
 
                   {/* ── Commento KP ── */}
-                  <div className="bg-white rounded-2xl border-2 border-teal-200 p-3 space-y-2">
-                    <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-teal-600">
-                      <span>💬</span>
-                      <span>Commento KP</span>
-                      <span className="ml-auto text-[9px] font-normal text-slate-300 normal-case tracking-normal">Solo cucina · non su scontrino</span>
+                  <div className="bg-white rounded-2xl border border-slate-200 p-3 space-y-2">
+                    <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-600">
+                      <span>Commento cucina / sala</span>
+                      <span className="ml-auto text-[10px] font-normal text-slate-400 normal-case tracking-normal">Solo comanda · nessun limite</span>
                     </div>
                     <textarea
                       value={kpComment}
                       onChange={e => setKpComment(e.target.value)}
-                      rows={2}
+                      onFocus={e => focusMobileField(e.currentTarget)}
+                      rows={3}
                       placeholder="Es. senza cipolla, ben cotto, allergia…"
-                      className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl resize-none outline-none focus:ring-2 focus:ring-teal-300 focus:border-teal-400 placeholder:text-slate-300"
+                      className="pos-comment-textarea w-full px-3 py-2 text-base bg-slate-50 border border-slate-300 rounded-xl resize-y outline-none focus:ring-2 focus:ring-slate-400 focus:border-slate-500 text-slate-900 placeholder:text-slate-400"
                     />
                     <button
                       disabled={kpSaving}
                       onClick={async () => {
                         if (!activeOrderId || !selectedItem) return;
                         setKpSaving(true);
-                        await fetch(`${API}/orders/${activeOrderId}/items/${selectedItem.id}`, {
+                        const r = await fetch(`${API}/orders/${activeOrderId}/items/${selectedItem.id}`, {
                           method: "PATCH",
                           headers: { "Content-Type": "application/json" },
                           body: JSON.stringify({ notes: kpComment }),
                         });
+                        if (r.ok) toast({ title: "Commento salvato" });
                         refresh();
                         setKpSaving(false);
                       }}
-                      className="w-full py-2 rounded-xl bg-teal-500 hover:bg-teal-600 active:scale-95 text-white text-xs font-bold transition-all disabled:opacity-50">
+                      className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 text-white text-sm font-bold transition-all disabled:opacity-50">
                       {kpSaving ? "Salvataggio…" : "Conferma commento"}
                     </button>
                   </div>
@@ -5760,16 +5778,17 @@ export default function FrontOffice() {
 
                 {/* Commento KP */}
                 <div className="pt-1">
-                  <div className="text-[10px] font-bold uppercase tracking-widest text-teal-600 mb-1.5 flex items-center gap-1">
-                    <span>💬</span> Commento KP
-                    <span className="ml-auto text-[9px] font-normal text-slate-300 normal-case tracking-normal">Solo cucina · non su scontrino</span>
+                  <div className="text-[10px] font-bold uppercase tracking-widest text-slate-600 mb-1.5 flex items-center gap-1">
+                    Commento cucina / sala
+                    <span className="ml-auto text-[10px] font-normal text-slate-400 normal-case tracking-normal">Solo comanda · nessun limite</span>
                   </div>
                   <textarea
                     value={pickerKpNote}
                     onChange={e => setPickerKpNote(e.target.value)}
-                    rows={2}
+                    onFocus={e => focusMobileField(e.currentTarget)}
+                    rows={3}
                     placeholder="Es. senza cipolla, ben cotto, allergia…"
-                    className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl resize-none outline-none focus:ring-2 focus:ring-teal-300 focus:border-teal-400 placeholder:text-slate-300"
+                    className="pos-comment-textarea w-full px-3 py-2 text-base bg-slate-50 border border-slate-300 rounded-xl resize-y outline-none focus:ring-2 focus:ring-slate-400 focus:border-slate-500 text-slate-900 placeholder:text-slate-400"
                   />
                 </div>
               </div>

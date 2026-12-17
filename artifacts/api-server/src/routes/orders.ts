@@ -350,6 +350,45 @@ function toAscii(s: string): string {
     .replace(/[^A-Za-z0-9 !"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/g, "?");
 }
 
+function wrapEscPosLines(text: string, maxWidth: number): string[] {
+  const width = Math.max(8, maxWidth);
+  const out: string[] = [];
+  for (const paragraph of toAscii(text).replace(/\r\n?/g, "\n").split("\n")) {
+    const trimmed = paragraph.trim();
+    if (!trimmed) continue;
+    let current = "";
+    for (const word of trimmed.split(/\s+/)) {
+      if (!current) {
+        if (word.length <= width) {
+          current = word;
+        } else {
+          for (let i = 0; i < word.length; i += width) {
+            const chunk = word.slice(i, i + width);
+            if (chunk.length === width && i + width < word.length) out.push(chunk);
+            else current = chunk;
+          }
+        }
+      } else if (current.length + 1 + word.length <= width) {
+        current += " " + word;
+      } else {
+        out.push(current);
+        if (word.length <= width) {
+          current = word;
+        } else {
+          current = "";
+          for (let i = 0; i < word.length; i += width) {
+            const chunk = word.slice(i, i + width);
+            if (chunk.length === width && i + width < word.length) out.push(chunk);
+            else current = chunk;
+          }
+        }
+      }
+    }
+    if (current) out.push(current);
+  }
+  return out;
+}
+
 type ComandaItem = { productName: string; quantity: number; notes?: string | null; modifiers?: string | null };
 type PhaseGroup  = { phase: string; items: ComandaItem[] };
 
@@ -411,16 +450,26 @@ function escposComanda(
         try {
           const mods: Array<{ label: string; type: string }> = JSON.parse(item.modifiers);
           for (const m of mods) {
-            const icon  = m.type === "plus" ? "+" : m.type === "minus" ? "-" : "*";
-            const label = toAscii(m.label.substring(0, COLS - 6));
-            parts.push(Buffer.from(`     ${icon} ${label}\n`));
+            const icon = m.type === "plus" ? "+" : m.type === "minus" ? "-" : "*";
+            const lines = wrapEscPosLines(m.label, COLS - 7);
+            lines.forEach((line, idx) => {
+              parts.push(Buffer.from(idx === 0 ? `     ${icon} ${line}\n` : `       ${line}\n`));
+            });
           }
         } catch { /* ignora JSON malformato */ }
       }
 
       if (item.notes?.trim()) {
-        const note = toAscii(item.notes.trim().substring(0, COLS - 8));
-        parts.push(bold_on, Buffer.from(`    ** ${note} **\n`), bold_off);
+        const lines = wrapEscPosLines(item.notes.trim(), COLS - 8);
+        if (lines.length === 1) {
+          parts.push(bold_on, Buffer.from(`    ** ${lines[0]} **\n`), bold_off);
+        } else if (lines.length > 1) {
+          lines.forEach((line, idx) => {
+            const prefix = idx === 0 ? "    ** " : "       ";
+            const suffix = idx === lines.length - 1 ? " **" : "";
+            parts.push(bold_on, Buffer.from(`${prefix}${line}${suffix}\n`), bold_off);
+          });
+        }
       }
     }
   }

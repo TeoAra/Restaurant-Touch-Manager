@@ -492,6 +492,7 @@
   .pos-control-panel .pos-dock-modes { grid-auto-rows: 36px; }
 }
 .pos-mobile-cancel-btn { display: none; }
+.pos-comment-textarea { scroll-margin-top: 12px; scroll-margin-bottom: 72px; }
 
 @media (max-width: 760px) {
   .pos-smart-live {

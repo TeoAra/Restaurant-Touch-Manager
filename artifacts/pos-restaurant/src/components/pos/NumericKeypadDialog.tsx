@@ -20,6 +20,7 @@ type Props = {
   title: string;
   subtitle?: string;
   fields: KeypadField[];
+  initialKey?: string;
   confirmLabel?: string;
   busy?: boolean;
   /** Optional computed line shown under the fields, e.g. total */
@@ -30,7 +31,7 @@ type Props = {
 
 function toNum(s: string) { const n = parseFloat(s.replace(",", ".")); return Number.isFinite(n) ? n : 0; }
 
-export function NumericKeypadDialog({ open, title, subtitle, fields, confirmLabel = "Conferma", busy, summary, onClose, onConfirm }: Props) {
+export function NumericKeypadDialog({ open, title, subtitle, fields, initialKey, confirmLabel = "Conferma", busy, summary, onClose, onConfirm }: Props) {
   const [vals, setVals] = useState<Record<string, string>>({});
   const [active, setActive] = useState("");
   const [fresh, setFresh] = useState(true); // next digit replaces the value
@@ -40,7 +41,8 @@ export function NumericKeypadDialog({ open, title, subtitle, fields, confirmLabe
     const v: Record<string, string> = {};
     fields.forEach(f => { v[f.key] = f.value; });
     setVals(v);
-    setActive((fields.find(f => !f.locked) ?? fields[0])?.key ?? "");
+    const preferred = initialKey ? fields.find(f => f.key === initialKey && !f.locked) : undefined;
+    setActive((preferred ?? fields.find(f => !f.locked) ?? fields[0])?.key ?? "");
     setFresh(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
